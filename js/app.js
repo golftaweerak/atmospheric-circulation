@@ -6,18 +6,18 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=12';
-import { getStationClimograph } from './core/climate-data.js?v=12';
-import { computeWindForces } from './core/physics-wind.js?v=12';
-import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni } from './core/physics-ocean-enso.js?v=12';
-import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=12';
-import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=12';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=12';
-import { renderMode1Radiation } from './render/mode1-radiation.js?v=12';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=12';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=12';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=12';
-import { renderLiveCharts } from './render/charts.js?v=12';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=13';
+import { getStationClimograph } from './core/climate-data.js?v=13';
+import { computeWindForces } from './core/physics-wind.js?v=13';
+import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni } from './core/physics-ocean-enso.js?v=13';
+import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=13';
+import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=13';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=13';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=13';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=13';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=13';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=13';
+import { renderLiveCharts } from './render/charts.js?v=13';
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
@@ -97,6 +97,7 @@ const DEFAULT_STATE = {
   playing: false,
   speedIdx: 1,
   splitActive: false,
+  beamInsetExpanded: false,
   layers: {
     showSecondaryLabels: true,
     showForceVectors: true,
@@ -123,6 +124,10 @@ function syncThemeColorMeta() {
   if (!meta) return;
   const isLight = root.getAttribute('data-color-mode') === 'light' && !root.classList.contains('dark');
   meta.setAttribute('content', isLight ? '#f8fafc' : '#060b19');
+}
+
+function hitInRect(x, y, r) {
+  return Boolean(r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
 }
 
 function isDarkMode() {
@@ -207,12 +212,24 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   const setSplitActive = (active) => {
     const next = Boolean(active);
     state.splitActive = next;
+    if (next && state.beamInsetExpanded) state.beamInsetExpanded = false;
     document.body.classList.toggle('ac-split-active', next);
     splitBtn?.setAttribute('aria-pressed', String(next));
     splitBtn?.classList.toggle('is-active', next);
     if (next && tipEl) tipEl.hidden = true;
     const chartsPanel = document.getElementById('panelCharts');
     if (chartsPanel) chartsPanel.hidden = !next && state.activeMode !== 'charts';
+  };
+
+  const setBeamInsetExpanded = (active) => {
+    const next = Boolean(active) && state.activeMode === 'mode1' && state.mode1SubView === '1A';
+    if (next) {
+      dismissTip();
+      if (state.splitActive) setSplitActive(false);
+    }
+    state.beamInsetExpanded = next;
+    invalidateLayoutCache();
+    drawCurrent();
   };
 
   let cachedMetrics = null;
@@ -238,6 +255,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   function getCachedMetrics() {
     if (cachedMetrics) return cachedMetrics;
     const rect = canvasWrap?.getBoundingClientRect() || canvas?.getBoundingClientRect();
+    const cRect = canvas?.getBoundingClientRect() || rect;
     const width = Math.max(240, Math.round((rect && rect.width) || window.innerWidth));
     const height = Math.max(220, Math.round((rect && rect.height) || window.innerHeight));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -254,7 +272,16 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const bottomSafe = isShort
       ? 60 + quickH
       : (window.innerWidth < 1100 ? (isEmbed ? 72 : 132) + quickH : (mechVisible ? (state.splitActive ? 148 : 134) : 108));
-    cachedMetrics = { width, height, dpr, topSafe, bottomSafe, isDark: isDarkMode() };
+    cachedMetrics = {
+      width,
+      height,
+      dpr,
+      topSafe,
+      bottomSafe,
+      originX: cRect ? cRect.left : 0,
+      originY: cRect ? cRect.top : 0,
+      isDark: isDarkMode()
+    };
     return cachedMetrics;
   }
 
@@ -350,6 +377,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else if (mission.mode === 'mode2') state.mode2SubView = mission.subView;
     else if (mission.mode === 'mode3') state.mode3SubView = mission.subView;
     else if (mission.mode === 'mode4') state.mode4SubView = mission.subView;
+    if (mission.mode !== 'mode1' || mission.subView !== '1A') state.beamInsetExpanded = false;
     if (missionHudHint) { missionHudHint.hidden = true; missionHudHint.textContent = mission.hintTh; }
     if (missionHudBody) missionHudBody.hidden = false;
     const tBtn = document.getElementById('acMissionHudToggleBtn');
@@ -579,6 +607,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else if (m.mode === 'mode2') state.mode2SubView = m.subView;
     else if (m.mode === 'mode3') state.mode3SubView = m.subView;
     else if (m.mode === 'mode4') state.mode4SubView = m.subView;
+    if (m.mode !== 'mode1' || m.subView !== '1A') state.beamInsetExpanded = false;
     syncControlsFromState();
     syncLayerCheckboxes();
     syncContextualControls();
@@ -950,6 +979,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         else if (state.activeMode === 'mode2') state.mode2SubView = sv;
         else if (state.activeMode === 'mode3') state.mode3SubView = sv;
         else if (state.activeMode === 'mode4') state.mode4SubView = sv;
+        if (state.activeMode !== 'mode1' || sv !== '1A') state.beamInsetExpanded = false;
         renderSubViewBar();
         syncContextualControls();
         renderQuickBar();
@@ -965,6 +995,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const isCharts = mode === 'charts';
     if (isCharts && state.splitActive) {
       setSplitActive(false);
+    }
+    if (mode !== 'mode1' && state.beamInsetExpanded) {
+      state.beamInsetExpanded = false;
     }
     document.body.classList.toggle('ac-stage-view', !isCharts);
     document.querySelectorAll('.tab-btn[data-mode]').forEach((btn) => {
@@ -1074,9 +1107,17 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     }
   });
   document.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName?.toLowerCase();
+    const isTyping = tag === 'input' || tag === 'select' || tag === 'textarea';
+    if (!isTyping && (e.key === 'm' || e.key === 'M') && state.activeMode === 'mode1' && state.mode1SubView === '1A') {
+      setBeamInsetExpanded(!state.beamInsetExpanded);
+      return;
+    }
     if (e.key !== 'Escape') return;
     if (dispPop && !dispPop.hidden) {
       closeDisplayPopover({ restoreFocus: true });
+    } else if (state.beamInsetExpanded) {
+      setBeamInsetExpanded(false);
     } else if (state.splitActive) {
       setSplitActive(false);
       invalidateLayoutCache();
@@ -1103,6 +1144,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (sc.mode === 'mode2' && sc.subView) state.mode2SubView = sc.subView;
         if (sc.mode === 'mode3' && sc.subView) state.mode3SubView = sc.subView;
         if (sc.mode === 'mode4' && sc.subView) state.mode4SubView = sc.subView;
+        if (sc.mode !== 'mode1' || sc.subView !== '1A') state.beamInsetExpanded = false;
         activeMissionId = null;
         if (missionHud) missionHud.hidden = true;
         renderMissionList();
@@ -1448,8 +1490,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const activePtrs = new Map();
     let lastPinchDist = null;
     let dragging = false;
+    let downOnInset = false;
+    let movedDist = 0;
     let lx = 0;
     let ly = 0;
+    let canvasOrigin = { x: 0, y: 0 };
 
     canvas.addEventListener('pointerdown', (e) => {
       dismissTip();
@@ -1457,14 +1502,30 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
       if (!in3A && !in1A) return;
       if (e.pointerType !== 'mouse' && e.clientX <= 24) return;
+      const cRect = canvas.getBoundingClientRect();
+      canvasOrigin = { x: cRect.left, y: cRect.top };
+      const px = e.clientX - canvasOrigin.x;
+      const py = e.clientY - canvasOrigin.y;
+      if (in1A) {
+        const hb = getLastBeamInsetHitBoxes();
+        downOnInset = hitInRect(px, py, hb.toggleBtn) || hitInRect(px, py, hb.card);
+      } else {
+        downOnInset = false;
+      }
       canvas.setPointerCapture?.(e.pointerId);
       activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (activePtrs.size === 1) {
-        dragging = true;
-        isDragging3D = true;
-        canvas.classList.add('is-grabbing');
         lx = e.clientX;
         ly = e.clientY;
+        movedDist = 0;
+        if (downOnInset) {
+          dragging = false;
+          isDragging3D = false;
+        } else {
+          dragging = true;
+          isDragging3D = true;
+          canvas.classList.add('is-grabbing');
+        }
       } else if (activePtrs.size === 2 && in3A) {
         const pts = [...activePtrs.values()];
         lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -1472,10 +1533,29 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     }, { passive: true });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (!activePtrs.has(e.pointerId)) return;
-      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
       const in3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
       const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
+      if (!activePtrs.has(e.pointerId)) {
+        if (in1A) {
+          const m = getCachedMetrics();
+          const px = e.clientX - m.originX;
+          const py = e.clientY - m.originY;
+          const hb = getLastBeamInsetHitBoxes();
+          const over = hitInRect(px, py, hb.toggleBtn) || (!hb.expanded && hitInRect(px, py, hb.card));
+          canvas.style.cursor = over ? 'pointer' : '';
+        } else {
+          canvas.style.cursor = '';
+        }
+        return;
+      }
+      activePtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const stepDist = Math.hypot(e.clientX - lx, e.clientY - ly);
+      movedDist += stepDist;
+      if (downOnInset) {
+        lx = e.clientX;
+        ly = e.clientY;
+        return;
+      }
       if (activePtrs.size === 2 && in3A) {
         const pts = [...activePtrs.values()];
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -1499,10 +1579,22 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     });
 
     const endPtr = (e) => {
+      const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
+      if (e.type === 'pointerup' && in1A && activePtrs.size === 1 && movedDist < 8) {
+        const px = e.clientX - canvasOrigin.x;
+        const py = e.clientY - canvasOrigin.y;
+        const hb = getLastBeamInsetHitBoxes();
+        if (hitInRect(px, py, hb.toggleBtn)) {
+          setBeamInsetExpanded(!state.beamInsetExpanded);
+        } else if (!hb.expanded && hitInRect(px, py, hb.card)) {
+          setBeamInsetExpanded(true);
+        }
+      }
       activePtrs.delete(e.pointerId);
       if (activePtrs.size < 2) lastPinchDist = null;
       if (activePtrs.size === 0) {
         dragging = false;
+        downOnInset = false;
         isDragging3D = false;
         canvas.classList.remove('is-grabbing');
       }

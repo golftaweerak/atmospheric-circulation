@@ -11,8 +11,8 @@
  * Zero Pill-Badge Rule & Pre-allocated Float32Array particle buffers.
  */
 
-import { computeEkmanTransport, computeENSOState, computeWalkerGeometry } from '../core/physics-ocean-enso.js?v=12';
-import { clamp } from '../core/physics-radiation.js?v=12';
+import { computeEkmanTransport, computeENSOState, computeWalkerGeometry } from '../core/physics-ocean-enso.js?v=13';
+import { clamp } from '../core/physics-radiation.js?v=13';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -20,7 +20,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=12';
+} from './canvas-labels.js?v=13';
 
 function lerp(a, b, t) { return a + (b - a) * clamp(t, 0, 1); }
 function lerpRgb(c1, c2, t) {

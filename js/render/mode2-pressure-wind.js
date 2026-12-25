@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=12';
-import { clamp } from '../core/physics-radiation.js?v=12';
+} from '../core/physics-wind.js?v=13';
+import { clamp } from '../core/physics-radiation.js?v=13';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,7 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=12';
+} from './canvas-labels.js?v=13';
 
 // Pre-allocated Float32Array wind particle buffers (area-uniform independent distribution: [dx, dy, life])
 const WIND_COUNT = 72;

@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=12';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=12';
+} from '../core/physics-radiation.js?v=13';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=13';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -30,8 +30,748 @@ import {
   drawWaveWaterBody,
   drawTreeDetailed,
   drawSunDisc
-} from './canvas-labels.js?v=12';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=12';
+} from './canvas-labels.js?v=13';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=13';
+
+let lastBeamInsetHitBoxes = {
+  mode: 'none',
+  expanded: false,
+  isCompactViewport: false,
+  card: null,
+  toggleBtn: null
+};
+
+export function getLastBeamInsetHitBoxes() {
+  return { ...lastBeamInsetHitBoxes };
+}
+
+/**
+ * Pure geometry layout helper for the Mode 1A corner solar beam-spreading inset.
+ * Uses a compact pill on narrow/short stages and a compact card on desktop.
+ */
+export function computeBeamInsetLayout(rect) {
+  const isCompactViewport = rect.w < 540 || rect.h < 300;
+  if (isCompactViewport) {
+    const w = clamp(Math.min(184, rect.w - 20), 156, 188);
+    const h = 46;
+    const x = rect.x + rect.w - w - 10;
+    const y = rect.y + rect.h - h - 6;
+    return {
+      mode: 'pill',
+      isCompactViewport: true,
+      x,
+      y,
+      w,
+      h,
+      visible: rect.w >= 260 && rect.h >= 120
+    };
+  }
+  const w = 188;
+  const h = 104;
+  const x = rect.x + rect.w - w - 14;
+  const y = rect.y + rect.h - h - 10;
+  return {
+    mode: 'card',
+    isCompactViewport: false,
+    x,
+    y,
+    w,
+    h,
+    visible: true
+  };
+}
+
+/**
+ * Pure geometry layout helper for the Mode 1A expanded 50:50 beam-spreading split view.
+ * Switches cleanly between side-by-side (landscape/desktop) and stacked (portrait),
+ * and uses a 2-column inner layout on short heights so bottom padding stays >= 14px.
+ */
+export function computeBeamExpandedLayout(rect) {
+  const isLandscapeSplit = (rect.w >= 640 && rect.w >= rect.h * 0.90) || (rect.w >= 520 && rect.w > rect.h * 1.25);
+  let earthRect;
+  let expandedRect;
+  if (isLandscapeSplit) {
+    earthRect = { x: rect.x, y: rect.y, w: rect.w * 0.50, h: rect.h };
+    expandedRect = { x: rect.x + rect.w * 0.50 + 6, y: rect.y + 4, w: rect.w * 0.50 - 18, h: rect.h - 10 };
+  } else {
+    earthRect = { x: rect.x, y: rect.y, w: rect.w, h: rect.h * 0.44 };
+    expandedRect = { x: rect.x + 10, y: rect.y + rect.h * 0.44 + 4, w: rect.w - 20, h: rect.h * 0.56 - 10 };
+  }
+
+  const { x, y, w, h } = expandedRect;
+  const useTwoCol = h < 300 || (w > h * 1.45 && h < 340);
+  const bottomPad = 14;
+
+  if (useTwoCol) {
+    const headerH = 32;
+    const btn = { x: x + w - 58, y: y + 5, w: 48, h: 22 };
+    const bodyTop = y + headerH + 4;
+    const bodyBottom = y + h - bottomPad;
+    const bodyH = Math.max(64, bodyBottom - bodyTop);
+    const diagW = Math.max(120, Math.min(w * 0.54, w - 154));
+    const diagRect = { x: x + 10, y: bodyTop, w: diagW, h: bodyH };
+    const infoX = x + 10 + diagW + 10;
+    const infoW = Math.max(116, x + w - 12 - infoX);
+    const usableInfoH = Math.max(48, bodyH - 12);
+    const lineYs = [0, 1, 2, 3].map((i) => bodyTop + 6 + (usableInfoH * (i + 0.5)) / 4);
+    return {
+      isLandscapeSplit,
+      layout: 'two-column',
+      earthRect,
+      expandedRect,
+      headerH,
+      btn,
+      diagRect,
+      infoX,
+      infoW,
+      lineYs,
+      bottomPad
+    };
+  }
+
+  const headerH = 38;
+  const btn = { x: x + w - 66, y: y + 7, w: 54, h: 24 };
+  const line2Y = y + h - bottomPad - 6;
+  const line1Y = line2Y - 19;
+  const line0Y = line1Y - 21;
+  const lineYs = [line0Y, line1Y, line2Y];
+  const infoTop = line0Y - 14;
+  const diagRect = {
+    x: x + 12,
+    y: y + headerH + 4,
+    w: w - 24,
+    h: Math.max(76, infoTop - (y + headerH + 4))
+  };
+  return {
+    isLandscapeSplit,
+    layout: 'vertical',
+    earthRect,
+    expandedRect,
+    headerH,
+    btn,
+    diagRect,
+    infoX: x + 14,
+    infoW: w - 28,
+    lineYs,
+    bottomPad
+  };
+}
+
+function drawBeamExpandGlyph(ctx, x, y, size, isDark) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, size, size, 7);
+  ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.20)' : 'rgba(5, 150, 105, 0.12)';
+  ctx.fill();
+  ctx.strokeStyle = isDark ? 'rgba(110, 231, 183, 0.52)' : 'rgba(5, 150, 105, 0.42)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  const p = size * 0.26;
+  const arm = size * 0.20;
+  ctx.strokeStyle = isDark ? '#a7f3d0' : '#047857';
+  ctx.lineWidth = 1.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  // Diagonal line + top-right arrowhead + bottom-left arrowhead
+  ctx.moveTo(x + p, y + size - p);
+  ctx.lineTo(x + size - p, y + p);
+  ctx.moveTo(x + size - p - arm, y + p);
+  ctx.lineTo(x + size - p, y + p);
+  ctx.lineTo(x + size - p, y + p + arm);
+  ctx.moveTo(x + p + arm, y + size - p);
+  ctx.lineTo(x + p, y + size - p);
+  ctx.lineTo(x + p, y + size - p - arm);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawBeamInsetCompact(ctx, rect, ins, probeLat, isDark, timeSec) {
+  const lay = computeBeamInsetLayout(rect);
+  if (!lay.visible) {
+    lastBeamInsetHitBoxes = { mode: 'none', expanded: false, isCompactViewport: lay.isCompactViewport, card: null, toggleBtn: null };
+    return;
+  }
+
+  const { x, y, w, h } = lay;
+  const isPolar = Boolean(ins.isPolarNight || ins.solarAltDeg <= 0.5);
+
+  if (lay.mode === 'pill') {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 23);
+    ctx.fillStyle = isDark ? 'rgba(6, 13, 28, 0.90)' : 'rgba(255, 255, 255, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.36)' : 'rgba(5, 150, 105, 0.30)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Mini live beam graphic on the left
+    const gx0 = x + 10;
+    const gx1 = x + 42;
+    const gy = y + h - 13;
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.50)' : 'rgba(51, 65, 85, 0.42)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(gx0, gy);
+    ctx.lineTo(gx1, gy);
+    ctx.stroke();
+
+    if (!isPolar) {
+      const aRad = clamp(ins.solarAltDeg, 10, 90) * DEG2RAD;
+      const foot = clamp(6 / Math.max(0.26, Math.sin(aRad)), 6, 22);
+      const mid = (gx0 + gx1) * 0.5;
+      const dx = Math.cos(aRad) * 18;
+      const dy = Math.sin(aRad) * 18;
+      ctx.fillStyle = isDark ? 'rgba(251, 191, 36, 0.34)' : 'rgba(245, 158, 11, 0.30)';
+      ctx.beginPath();
+      ctx.moveTo(mid - foot * 0.5, gy);
+      ctx.lineTo(mid + foot * 0.5, gy);
+      ctx.lineTo(clamp(mid + foot * 0.5 + dx, gx0, gx1 + 4), gy - dy);
+      ctx.lineTo(clamp(mid - foot * 0.5 + dx, gx0, gx1 + 4), gy - dy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = isDark ? '#fbbf24' : '#d97706';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(mid - foot * 0.5, gy);
+      ctx.lineTo(mid + foot * 0.5, gy);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.55)' : 'rgba(2, 132, 199, 0.50)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(gx0 + 4, gy + 5);
+      ctx.lineTo(gx1 - 4, gy + 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 11px Kanit, Sarabun, sans-serif';
+    ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
+    const wTxt = ins.beamWidthFactor ? `${ins.beamWidthFactor.toFixed(1)}×` : '—';
+    ctx.fillText(isPolar ? 'กลางคืนขั้วโลก' : `มุม ${ins.solarAltDeg.toFixed(0)}° • ${wTxt}`, x + 48, y + 16);
+
+    ctx.font = '600 9.4px Sarabun, sans-serif';
+    ctx.fillStyle = isDark ? '#6ee7b7' : '#047857';
+    ctx.fillText(isPolar ? '0 W/m² (0°)' : `${ins.noonFluxWm2.toFixed(0)} W/m² • ขยาย`, x + 48, y + 31);
+
+    drawBeamExpandGlyph(ctx, x + w - 29, y + (h - 22) / 2, 22, isDark);
+    ctx.restore();
+
+    lastBeamInsetHitBoxes = {
+      mode: 'pill',
+      expanded: false,
+      isCompactViewport: true,
+      card: { x, y, w, h },
+      toggleBtn: { x: x + w - 36, y, w: 36, h }
+    };
+    return;
+  }
+
+  // Desktop compact card (188x104)
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 14);
+  ctx.fillStyle = isDark ? 'rgba(6, 13, 28, 0.88)' : 'rgba(255, 255, 255, 0.93)';
+  ctx.fill();
+  ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.34)' : 'rgba(5, 150, 105, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 10.5px Kanit, Sarabun, sans-serif';
+  ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
+  ctx.fillText('มุมตกกระทบแสง', x + 11, y + 15);
+
+  drawBeamExpandGlyph(ctx, x + w - 27, y + 6, 20, isDark);
+
+  const gY = y + h - 26;
+  const gx0 = x + 14;
+  const gx1 = x + w - 14;
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(51, 65, 85, 0.34)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(gx0, gY);
+  ctx.lineTo(gx1, gY);
+  ctx.stroke();
+
+  if (!isPolar) {
+    const aRad = clamp(ins.solarAltDeg, 8, 90) * DEG2RAD;
+    const d0 = 16;
+    const footW = clamp(d0 / Math.max(0.20, Math.sin(aRad)), d0, w - 42);
+    const midX = x + w * 0.48;
+    const rayLen = 40;
+    const dxR = Math.cos(aRad) * rayLen;
+    const dyR = Math.sin(aRad) * rayLen;
+
+    // Subtle 90° perpendicular reference bracket
+    ctx.save();
+    ctx.setLineDash([2.5, 2.5]);
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.40)' : 'rgba(71, 85, 105, 0.38)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(midX - d0 * 0.5, gY - 2);
+    ctx.lineTo(midX - d0 * 0.5, gY - 36);
+    ctx.moveTo(midX + d0 * 0.5, gY - 2);
+    ctx.lineTo(midX + d0 * 0.5, gY - 36);
+    ctx.stroke();
+    ctx.restore();
+
+    // Tilted golden solar beam ribbon
+    const beamAlpha = 0.18 + 0.18 * ins.relativeIntensity;
+    ctx.fillStyle = isDark ? `rgba(251, 191, 36, ${beamAlpha.toFixed(2)})` : `rgba(245, 158, 11, ${(beamAlpha * 0.92).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.moveTo(midX - footW * 0.5, gY);
+    ctx.lineTo(midX + footW * 0.5, gY);
+    ctx.lineTo(Math.min(x + w - 10, midX + footW * 0.5 + dxR), Math.max(y + 26, gY - dyR));
+    ctx.lineTo(Math.min(x + w - 10, midX - footW * 0.5 + dxR), Math.max(y + 26, gY - dyR));
+    ctx.closePath();
+    ctx.fill();
+
+    // Traveling photon dot along beam center
+    const pf = (timeSec * 0.45) % 1;
+    const pTopX = midX + dxR;
+    const pTopY = Math.max(y + 26, gY - dyR);
+    ctx.fillStyle = isDark ? '#fef08a' : '#d97706';
+    ctx.beginPath();
+    ctx.arc(pTopX + (midX - pTopX) * pf, pTopY + (gY - pTopY) * pf, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Illuminated ground footprint strip
+    ctx.strokeStyle = isDark ? '#fbbf24' : '#d97706';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(midX - footW * 0.5, gY);
+    ctx.lineTo(midX + footW * 0.5, gY);
+    ctx.stroke();
+  } else {
+    ctx.save();
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.42)' : 'rgba(2, 132, 199, 0.42)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x + 28, gY + 8);
+    ctx.lineTo(x + w - 28, gY + 8);
+    ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = 'center';
+    ctx.font = '600 9.4px Sarabun, sans-serif';
+    ctx.fillStyle = isDark ? '#7dd3fc' : '#0369a1';
+    ctx.fillText('ดวงอาทิตย์ใต้ขอบฟ้า', x + w * 0.5, gY - 14);
+  }
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 9.4px Sarabun, sans-serif';
+  ctx.fillStyle = isDark ? '#cbd5e1' : '#334155';
+  const bTxt = ins.beamWidthFactor ? ins.beamWidthFactor.toFixed(1) : '—';
+  const pLatTxt = probeLat === 0 ? '0°' : `${Math.abs(probeLat).toFixed(0)}°${probeLat > 0 ? 'N' : 'S'}`;
+  ctx.fillText(
+    isPolar
+      ? `${pLatTxt} • กลางคืนขั้วโลก • 0 W/m²`
+      : `มุม ${ins.solarAltDeg.toFixed(0)}° • กว้าง ${bTxt}× • ${ins.noonFluxWm2.toFixed(0)} W/m²`,
+    x + w * 0.5,
+    y + h - 11
+  );
+  ctx.restore();
+
+  lastBeamInsetHitBoxes = {
+    mode: 'card',
+    expanded: false,
+    isCompactViewport: false,
+    card: { x, y, w, h },
+    toggleBtn: { x: x + w - 32, y, w: 32, h: 32 }
+  };
+}
+
+function drawBeamInsetExpanded(ctx, layout, ins, state, decDeg, isDark, timeSec) {
+  const { expandedRect, headerH, btn, diagRect, infoX, infoW, lineYs } = layout;
+  const { x, y, w, h } = expandedRect;
+  const isTwoCol = layout.layout === 'two-column';
+  const isPolar = Boolean(ins.isPolarNight || ins.solarAltDeg <= 0.5);
+  const probeLat = clamp(state.probeLatDeg ?? 15, -90, 90);
+  const pLatTxt = probeLat === 0 ? '0°' : `${Math.abs(probeLat).toFixed(0)}°${probeLat > 0 ? 'N' : 'S'}`;
+  const decTxt = Math.abs(decDeg) < 0.05 ? '0°' : (decDeg > 0 ? `${decDeg.toFixed(1)}°N` : `${Math.abs(decDeg).toFixed(1)}°S`);
+  const mName = MONTH_NAMES_TH[(state.monthIndex ?? 5) % 12];
+  const pal = getCleanLabelColors(isDark);
+
+  ctx.save();
+  // Panel surface (roundRect #1)
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, isTwoCol ? 16 : 20);
+  ctx.fillStyle = isDark ? 'rgba(6, 13, 28, 0.94)' : 'rgba(255, 255, 255, 0.95)';
+  ctx.fill();
+  ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.34)' : 'rgba(5, 150, 105, 0.28)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  // Header title
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${isTwoCol ? 12 : (w < 320 ? 13 : 15)}px Kanit, Sarabun, sans-serif`;
+  ctx.fillStyle = isDark ? '#e2e8f0' : '#0f172a';
+  ctx.fillText(isTwoCol || w < 290 ? 'การกระจายลำแสง' : 'การกระจายลำแสงดวงอาทิตย์', x + 14, y + headerH / 2 + 1);
+
+  // Clean collapse pill button (roundRect #2 — NO desktop hotkey suffix)
+  ctx.beginPath();
+  ctx.roundRect(btn.x, btn.y, btn.w, btn.h, 999);
+  ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.22)' : 'rgba(5, 150, 105, 0.12)';
+  ctx.fill();
+  ctx.strokeStyle = isDark ? 'rgba(110, 231, 183, 0.50)' : 'rgba(5, 150, 105, 0.42)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = `600 ${isTwoCol ? 10.2 : 11.2}px Sarabun, sans-serif`;
+  ctx.fillStyle = isDark ? '#a7f3d0' : '#047857';
+  ctx.fillText('ย่อ', btn.x + btn.w / 2, btn.y + btn.h / 2 + 0.5);
+
+  lastBeamInsetHitBoxes = {
+    mode: 'expanded',
+    expanded: true,
+    isCompactViewport: isTwoCol,
+    card: { x, y, w, h },
+    toggleBtn: { x: btn.x - 4, y: btn.y - 4, w: btn.w + 8, h: btn.h + 8 }
+  };
+
+  // --- Side-by-Side Comparison Diagram inside diagRect (Shared Atmospheric Entry Height!) ---
+  const dx0 = diagRect.x;
+  const dy0 = diagRect.y;
+  const dw = diagRect.w;
+  const dh = diagRect.h;
+  const leftW = dw * 0.36;
+  const rightW = dw - leftW;
+  const divX = dx0 + leftW;
+  const gY = dy0 + dh - (isTwoCol ? 20 : 26);
+  const maxVert = Math.max(52, gY - (dy0 + (isTwoCol ? 20 : 26)));
+  const beamH = Math.min(maxVert, isTwoCol ? maxVert : Math.max(120, Math.min(245, rightW * 0.92)));
+  const topY = gY - beamH;
+  const titleY = Math.max(dy0 + 10, topY - (isTwoCol ? 10 : 12));
+
+  const baseD0 = clamp(Math.min(leftW * 0.34, rightW * 0.22, dh * 0.16), 13, 24);
+  const altDisp = clamp(ins.solarAltDeg, 8, 90);
+  const aRad = altDisp * DEG2RAD;
+  const sinA = Math.sin(aRad);
+  const maxFoot = Math.max(36, rightW - 30);
+  const d0Eff = (!isPolar && baseD0 / sinA > maxFoot) ? Math.max(9, maxFoot * sinA) : baseD0;
+  const photonPhase = (timeSec * 0.45) % 1;
+
+  // Shared horizontal dashed atmospheric entry ceiling across BOTH comparison zones
+  ctx.save();
+  ctx.setLineDash([3, 4]);
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.28)' : 'rgba(71, 85, 105, 0.24)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(dx0 + 6, topY);
+  ctx.lineTo(dx0 + dw - 6, topY);
+  ctx.stroke();
+  ctx.restore();
+
+  // Faint vertical divider between 90° reference and active latitude
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.24)' : 'rgba(71, 85, 105, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(divX, dy0 + 6);
+  ctx.lineTo(divX, dy0 + dh - 4);
+  ctx.stroke();
+  ctx.restore();
+
+  // LEFT ZONE: 90° Perpendicular Reference
+  const lMidX = dx0 + leftW * 0.5;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(dx0, dy0, leftW - 2, dh);
+  ctx.clip();
+
+  // Subsurface ground shade
+  const subG = ctx.createLinearGradient(0, gY, 0, gY + 12);
+  subG.addColorStop(0, isDark ? 'rgba(245, 158, 11, 0.26)' : 'rgba(217, 119, 6, 0.18)');
+  subG.addColorStop(1, 'rgba(245, 158, 11, 0)');
+  ctx.fillStyle = subG;
+  ctx.fillRect(lMidX - d0Eff * 0.65, gY, d0Eff * 1.3, 12);
+
+  // Ground line
+  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.52)' : 'rgba(51, 65, 85, 0.44)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(dx0 + 8, gY);
+  ctx.lineTo(divX - 8, gY);
+  ctx.stroke();
+
+  // Perpendicular beam bundle (exact shared height beamH & width d0Eff)
+  const beamLGrad = ctx.createLinearGradient(0, topY, 0, gY);
+  beamLGrad.addColorStop(0, isDark ? 'rgba(251, 191, 36, 0.12)' : 'rgba(245, 158, 11, 0.10)');
+  beamLGrad.addColorStop(1, isDark ? 'rgba(251, 191, 36, 0.36)' : 'rgba(245, 158, 11, 0.32)');
+  ctx.fillStyle = beamLGrad;
+  ctx.fillRect(lMidX - d0Eff * 0.5, topY, d0Eff, beamH);
+
+  for (let ri = -1; ri <= 1; ri += 1) {
+    const rx = lMidX + ri * (d0Eff * 0.36);
+    drawArrow2D(ctx, rx, topY, rx, gY - 2, isDark ? 'rgba(253, 224, 71, 0.85)' : 'rgba(217, 119, 6, 0.85)', ri === 0 ? 1.7 : 1.15, null, 5.5);
+    const f = (photonPhase + (ri + 1) * 0.31) % 1;
+    ctx.fillStyle = isDark ? '#fef9c3' : '#b45309';
+    ctx.beginPath();
+    ctx.arc(rx, topY + f * Math.max(8, beamH - 4), 2.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Right-angle corner mark
+  const sq = clamp(dh * 0.06, 6, 9);
+  ctx.strokeStyle = isDark ? '#fde047' : '#b45309';
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(lMidX + d0Eff * 0.5, gY - sq);
+  ctx.lineTo(lMidX + d0Eff * 0.5 + sq, gY - sq);
+  ctx.lineTo(lMidX + d0Eff * 0.5 + sq, gY);
+  ctx.stroke();
+
+  // Intense illuminated ground strip
+  ctx.strokeStyle = isDark ? '#f59e0b' : '#d97706';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(lMidX - d0Eff * 0.5, gY);
+  ctx.lineTo(lMidX + d0Eff * 0.5, gY);
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 ${isTwoCol ? 9.4 : 10.6}px Kanit, Sarabun, sans-serif`;
+  ctx.fillStyle = pal.primary;
+  ctx.fillText('ตั้งฉาก 90°', lMidX, titleY);
+
+  ctx.font = `600 ${isTwoCol ? 8.8 : 9.8}px Sarabun, sans-serif`;
+  ctx.fillStyle = isDark ? '#fde68a' : '#b45309';
+  ctx.fillText('กว้าง 1.0× • 100%', lMidX, gY + (isTwoCol ? 12 : 14));
+  ctx.restore();
+
+  // RIGHT ZONE: Live Probe Latitude Beam Angle (same topY -> gY height & perpendicular thickness d0Eff!)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(divX + 2, dy0, rightW - 2, dh);
+  ctx.clip();
+
+  if (!isPolar) {
+    const footW = d0Eff / sinA;
+    const dyR = beamH;
+    const dxR = beamH / Math.tan(aRad);
+    const shiftLeft = Math.min(rightW * 0.16, dxR * 0.22);
+    const minMid = divX + footW * 0.5 + 10;
+    const maxMid = divX + rightW - footW * 0.5 - 24;
+    const rMidX = minMid <= maxMid
+      ? clamp(divX + rightW * 0.48 - shiftLeft, minMid, maxMid)
+      : divX + rightW * 0.5;
+
+    // Heated subsurface glow strip
+    const heatAlpha = 0.08 + 0.22 * ins.relativeIntensity;
+    const rSubG = ctx.createLinearGradient(0, gY, 0, gY + 12);
+    rSubG.addColorStop(0, isDark ? `rgba(251, 191, 36, ${heatAlpha.toFixed(2)})` : `rgba(217, 119, 6, ${(heatAlpha * 0.9).toFixed(2)})`);
+    rSubG.addColorStop(1, 'rgba(251, 191, 36, 0)');
+    ctx.fillStyle = rSubG;
+    ctx.fillRect(rMidX - footW * 0.5, gY, footW, 12);
+
+    // Ground line
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.52)' : 'rgba(51, 65, 85, 0.44)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(divX + 10, gY);
+    ctx.lineTo(dx0 + dw - 8, gY);
+    ctx.stroke();
+
+    // Slanted parallel beam bundle (exact height beamH, perpendicular thickness d0Eff, alpha modulated by intensity!)
+    const beamAlpha = 0.14 + 0.20 * ins.relativeIntensity;
+    const beamRGrad = ctx.createLinearGradient(0, topY, 0, gY);
+    beamRGrad.addColorStop(0, isDark ? `rgba(251, 191, 36, ${(beamAlpha * 0.45).toFixed(2)})` : `rgba(245, 158, 11, ${(beamAlpha * 0.42).toFixed(2)})`);
+    beamRGrad.addColorStop(1, isDark ? `rgba(251, 191, 36, ${beamAlpha.toFixed(2)})` : `rgba(245, 158, 11, ${(beamAlpha * 0.92).toFixed(2)})`);
+    ctx.fillStyle = beamRGrad;
+    ctx.beginPath();
+    ctx.moveTo(rMidX - footW * 0.5, gY);
+    ctx.lineTo(rMidX + footW * 0.5, gY);
+    ctx.lineTo(rMidX + footW * 0.5 + dxR, topY);
+    ctx.lineTo(rMidX - footW * 0.5 + dxR, topY);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3 parallel ray arrows + moving photon pulses (clamped cleanly inside rightZone)
+    const xRightClip = dx0 + dw - 4;
+    for (let ri = -1; ri <= 1; ri += 1) {
+      const gx = rMidX + ri * (footW * 0.36);
+      const tVis = (gx + dxR > xRightClip && dxR > 1e-4)
+        ? clamp((xRightClip - gx) / dxR, 0.12, 1)
+        : 1;
+      const sx = gx + dxR * tVis;
+      const sy = gY - dyR * tVis;
+      drawArrow2D(ctx, sx, sy, gx, gY - 2, isDark ? 'rgba(253, 224, 71, 0.80)' : 'rgba(217, 119, 6, 0.80)', ri === 0 ? 1.7 : 1.1, null, 5.5);
+      const f = (photonPhase + (ri + 1) * 0.31) % 1;
+      ctx.fillStyle = isDark ? '#fef08a' : '#b45309';
+      ctx.beginPath();
+      ctx.arc(sx + (gx - sx) * f, sy + (gY - sy) * f, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle 1.0× reference width ticks centered on the active footprint
+    if (footW > d0Eff + 6) {
+      ctx.save();
+      ctx.setLineDash([2.5, 2.5]);
+      ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.45)' : 'rgba(71, 85, 105, 0.40)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(rMidX - d0Eff * 0.5, gY - 12);
+      ctx.lineTo(rMidX - d0Eff * 0.5, gY + 4);
+      ctx.moveTo(rMidX + d0Eff * 0.5, gY - 12);
+      ctx.lineTo(rMidX + d0Eff * 0.5, gY + 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Ground illuminated footprint strip
+    ctx.strokeStyle = isDark ? `rgba(251, 191, 36, ${(0.55 + 0.45 * ins.relativeIntensity).toFixed(2)})` : `rgba(217, 119, 6, ${(0.55 + 0.45 * ins.relativeIntensity).toFixed(2)})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(rMidX - footW * 0.5, gY);
+    ctx.lineTo(rMidX + footW * 0.5, gY);
+    ctx.stroke();
+
+    // Solar altitude angle arc α at right edge of beam
+    const vx = rMidX + footW * 0.5;
+    if (ins.solarAltDeg >= 89.5) {
+      const sqR = clamp(dh * 0.06, 6, 9);
+      ctx.strokeStyle = isDark ? '#7dd3fc' : '#0284c7';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(vx, gY - sqR);
+      ctx.lineTo(vx + sqR, gY - sqR);
+      ctx.lineTo(vx + sqR, gY);
+      ctx.stroke();
+    } else {
+      const rArc = clamp(dh * 0.17, 14, 26);
+      ctx.strokeStyle = isDark ? '#7dd3fc' : '#0284c7';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(vx, gY, rArc, -aRad, 0, false);
+      ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = `600 ${isTwoCol ? 8.8 : 9.6}px Sarabun, sans-serif`;
+      ctx.fillStyle = isDark ? '#7dd3fc' : '#0369a1';
+      ctx.fillText(`α = ${ins.solarAltDeg.toFixed(0)}°`, vx + rArc + 3, gY - Math.max(7, rArc * Math.sin(aRad * 0.5)));
+    }
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${isTwoCol ? 9.4 : 10.6}px Kanit, Sarabun, sans-serif`;
+    ctx.fillStyle = pal.primary;
+    ctx.fillText(`${pLatTxt} • มุมเงย ${ins.solarAltDeg.toFixed(1)}°`, divX + rightW * 0.5, titleY);
+
+    const fTxt = ins.beamWidthFactor ? ins.beamWidthFactor.toFixed(2) : '—';
+    ctx.font = `600 ${isTwoCol ? 8.8 : 9.8}px Sarabun, sans-serif`;
+    ctx.fillStyle = isDark ? '#6ee7b7' : '#047857';
+    ctx.fillText(`กว้าง ${fTxt}× • ${Math.round(ins.relativeIntensity * 100)}%`, rMidX, gY + (isTwoCol ? 12 : 14));
+  } else {
+    // Polar Night illustration (aligned strictly to shared topY -> gY height!)
+    const rMidX = divX + rightW * 0.48;
+    ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.55)' : 'rgba(203, 213, 225, 0.35)';
+    ctx.fillRect(divX + 6, topY, rightW - 12, beamH);
+
+    ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.55)' : 'rgba(2, 132, 199, 0.48)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(divX + 12, gY);
+    ctx.lineTo(dx0 + dw - 10, gY);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = isDark ? 'rgba(251, 191, 36, 0.40)' : 'rgba(217, 119, 6, 0.38)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(dx0 + dw - 24, gY + 12);
+    ctx.lineTo(divX + 26, gY + 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 ${isTwoCol ? 9.4 : 10.6}px Kanit, Sarabun, sans-serif`;
+    ctx.fillStyle = isDark ? '#7dd3fc' : '#0369a1';
+    ctx.fillText(`${pLatTxt} • กลางคืนขั้วโลก`, rMidX, titleY);
+
+    ctx.font = `600 ${isTwoCol ? 8.8 : 9.8}px Sarabun, sans-serif`;
+    ctx.fillStyle = pal.secondary;
+    ctx.fillText('ดวงอาทิตย์ใต้ขอบฟ้า (0° • 0 W/m²)', rMidX, topY + beamH * 0.5);
+  }
+  ctx.restore();
+
+  // --- Telemetry Strip (strictly >= 14px above panel bottom!) ---
+  if (isTwoCol) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(infoX, diagRect.y, infoW, diagRect.h);
+    ctx.clip();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = '700 11.6px Kanit, Sarabun, sans-serif';
+    ctx.fillStyle = pal.primary;
+    ctx.fillText(`ละติจูด ${pLatTxt} • ${mName}`, infoX, lineYs[0]);
+
+    ctx.font = '600 10.4px Sarabun, sans-serif';
+    ctx.fillStyle = isDark ? '#6ee7b7' : '#047857';
+    ctx.fillText(
+      isPolar
+        ? 'กลางคืนขั้วโลก (0°)'
+        : `มุมเงย ${ins.solarAltDeg.toFixed(1)}° • กว้าง ${ins.beamWidthFactor ? ins.beamWidthFactor.toFixed(2) : '—'}×`,
+      infoX,
+      lineYs[1]
+    );
+
+    ctx.font = '600 10.0px Sarabun, sans-serif';
+    ctx.fillStyle = pal.primary;
+    ctx.fillText(
+      `เที่ยงวัน ${Math.round(ins.noonFluxWm2).toLocaleString('en-US')} W/m² (${Math.round(ins.relativeIntensity * 100)}%)`,
+      infoX,
+      lineYs[2]
+    );
+
+    ctx.font = '500 9.5px Sarabun, sans-serif';
+    ctx.fillStyle = pal.secondary;
+    ctx.fillText(`กลางวัน ${ins.daylightHours.toFixed(1)} ชม. • ${decTxt}`, infoX, lineYs[3]);
+    ctx.restore();
+  } else {
+    const cx = x + w * 0.5;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `700 ${w < 340 ? 11.2 : 12.4}px Kanit, Sarabun, sans-serif`;
+    ctx.fillStyle = pal.primary;
+    ctx.fillText(`ละติจูด ${pLatTxt} • เดือน ${mName} (จุดตั้งฉาก ${decTxt})`, cx, lineYs[0]);
+
+    ctx.font = `600 ${w < 340 ? 10.0 : 11.2}px Sarabun, sans-serif`;
+    ctx.fillStyle = isDark ? '#6ee7b7' : '#047857';
+    ctx.fillText(
+      isPolar
+        ? 'กลางคืนขั้วโลก • ความเข้มรังสี 0%'
+        : `มุมเงย ${ins.solarAltDeg.toFixed(1)}° • พื้นที่รับแสง ${ins.beamWidthFactor ? ins.beamWidthFactor.toFixed(2) : '—'}× • ความเข้ม ${Math.round(ins.relativeIntensity * 100)}%`,
+      cx,
+      lineYs[1]
+    );
+
+    ctx.font = `500 ${w < 340 ? 9.4 : 10.4}px Sarabun, sans-serif`;
+    ctx.fillStyle = pal.secondary;
+    ctx.fillText(
+      `เที่ยงวัน ${Math.round(ins.noonFluxWm2).toLocaleString('en-US')} W/m² • เฉลี่ยวัน ${Math.round(ins.dailyMeanWm2).toLocaleString('en-US')} W/m² • กลางวัน ${ins.daylightHours.toFixed(1)} ชม.`,
+      cx,
+      lineYs[2]
+    );
+  }
+  ctx.restore();
+}
 
 // Pre-allocated particle buffers (zero per-frame allocations!)
 const RAIN_COUNT = 68;
@@ -77,18 +817,38 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     ? layoutOpts.earth1AYawDeg
     : ((100 - timeSec * 22) % 360 + 360) % 360;
 
-  const globeR = clamp(Math.min(rect.w * 0.25, rect.h * 0.34), 52, 146);
-  const cx = rect.x + rect.w * (rect.w < 500 ? 0.42 : 0.40);
-  const cy = rect.y + rect.h * 0.50;
+  const isExpanded = Boolean(state.beamInsetExpanded);
+  const expLayout = isExpanded ? computeBeamExpandedLayout(rect) : null;
+  const eRect = expLayout ? expLayout.earthRect : rect;
+
+  const globeR = isExpanded
+    ? clamp(Math.min(eRect.w * 0.25, eRect.h * (eRect.h < 185 ? 0.29 : 0.34)), 38, 136)
+    : clamp(Math.min(eRect.w * 0.25, eRect.h * 0.34), 52, 146);
+  const cx = eRect.x + eRect.w * (eRect.w < 500 ? 0.42 : 0.40);
+  const cy = eRect.y + eRect.h * (isExpanded && eRect.h < 185 ? 0.54 : 0.50);
   const tiltRad = (decDeg * Math.PI) / 180;
 
-  // Rich warm right-hand solar corona glow
-  const sunGlow = ctx.createRadialGradient(rect.x + rect.w * 1.06, cy, 12, rect.x + rect.w * 1.0, cy, rect.w * 0.56);
-  sunGlow.addColorStop(0, isDark ? 'rgba(253, 224, 71, 0.26)' : 'rgba(251, 191, 36, 0.22)');
-  sunGlow.addColorStop(0.45, isDark ? 'rgba(251, 191, 36, 0.11)' : 'rgba(245, 158, 11, 0.09)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(eRect.x, eRect.y, eRect.w, eRect.h);
+  ctx.clip();
+
+  // Rich warm right-hand solar corona glow (stays softly feathered inside eRect when split!)
+  const sunGlowCx = isExpanded ? Math.min(eRect.x + eRect.w * 0.90, cx + globeR * 2.1) : eRect.x + eRect.w * 1.0;
+  const sunGlowR = isExpanded ? Math.max(48, Math.min(eRect.w * 0.46, eRect.h * 0.72, globeR * 2.6)) : eRect.w * 0.56;
+  const sunGlow = ctx.createRadialGradient(
+    sunGlowCx,
+    cy,
+    8,
+    sunGlowCx,
+    cy,
+    sunGlowR
+  );
+  sunGlow.addColorStop(0, isDark ? 'rgba(253, 224, 71, 0.24)' : 'rgba(251, 191, 36, 0.20)');
+  sunGlow.addColorStop(0.45, isDark ? 'rgba(251, 191, 36, 0.09)' : 'rgba(245, 158, 11, 0.08)');
   sunGlow.addColorStop(1, 'rgba(245, 158, 11, 0)');
   ctx.fillStyle = sunGlow;
-  ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  ctx.fillRect(eRect.x, eRect.y, eRect.w, eRect.h);
 
   // Soft outer atmospheric scattering halo around Earth
   const atmGlow = ctx.createRadialGradient(cx, cy, globeR * 0.94, cx, cy, globeR * 1.16);
@@ -101,7 +861,7 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   ctx.fill();
 
   // Two equal-width solar beam ribbons comparing narrow perpendicular vs wide oblique footprint
-  const rayStartX = Math.min(rect.x + rect.w - 14, cx + globeR * 2.15);
+  const rayStartX = Math.min(eRect.x + eRect.w - 14, cx + globeR * 2.15);
   const halfBeam = globeR * 0.085;
   const drawBeamRibbon = (yMid, fill) => {
     const yTop = yMid - halfBeam;
@@ -154,13 +914,13 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     }
   }
   labelQueue.push({
-    sx: Math.min(rect.x + rect.w - 46, (highHit.hitTop.x + rayStartX) * 0.56),
+    sx: Math.min(eRect.x + eRect.w - 46, (highHit.hitTop.x + rayStartX) * 0.56),
     sy: highY - halfBeam - 14,
     text: 'ลำแสงกว้างเท่ากัน (เฉียง = พื้นที่กว้าง)',
     opts: { tier: 'secondary', fontSize: 9.5, priority: 2 }
   });
   labelQueue.push({
-    sx: Math.min(rect.x + rect.w - 46, (cx + globeR + rayStartX) * 0.52),
+    sx: Math.min(eRect.x + eRect.w - 46, (cx + globeR + rayStartX) * 0.52),
     sy: cy - halfBeam - 12,
     text: 'ตั้งฉาก = เข้มมาก',
     opts: { tier: 'primary', fontSize: 9.5, priority: 1 }
@@ -434,7 +1194,7 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     : (Math.abs(decDeg) < 0.1 ? 'วิษุวัต (เดคลิเนชัน 0°)' : (decDeg > 0 ? 'ขั้วเหนือรับแสง' : 'ขั้วใต้รับแสง'));
   labelQueue.push({
     sx: cx + axDx,
-    sy: Math.max(rect.y + 12, cy + axDy - 18),
+    sy: Math.max(eRect.y + 12, cy + axDy - 18),
     text: `แกนเอียง ${tiltDeg.toFixed(1)}° (${tiltNote})`,
     opts: { tier: 'primary', fontSize: 10.0, priority: 1 }
   });
@@ -450,66 +1210,15 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   const probeReadout = ins.isPolarNight
     ? `${pLatTxt} • กลางคืนขั้วโลก (0 W/m²)`
     : `${pLatTxt} • ${ins.noonFluxWm2.toFixed(0)} W/m² • ${ins.daylightHours.toFixed(1)} ชม.`;
-  const prOutX = pRotX >= cx ? Math.min(rect.x + rect.w - 14, pRotX + 24) : Math.max(rect.x + 14, pRotX - 20);
+  const prOutX = pRotX >= cx ? Math.min(eRect.x + eRect.w - 14, pRotX + 24) : Math.max(eRect.x + 14, pRotX - 20);
   const prAlign = pRotX >= cx ? 'left' : 'right';
-  const prOutY = clamp(pRotY + (Math.abs(pRotY - subY) < 28 ? (probeLat >= 0 ? -24 : 26) : -6), rect.y + 34, rect.y + rect.h - 28);
+  const prOutY = clamp(pRotY + (Math.abs(pRotY - subY) < 28 ? (probeLat >= 0 ? -24 : 26) : -6), eRect.y + 34, eRect.y + eRect.h - 28);
   labelQueue.push({
     sx: prOutX,
     sy: prOutY,
     text: probeReadout,
     opts: { tier: 'primary', fontSize: 9.4, align: prAlign, priority: 1, leaderFrom: { sx: pRotX, sy: pRotY } }
   });
-
-  // Dynamic beam-spreading inset (bottom-right on wider stages) reacting to probeLat solar altitude!
-  if (rect.w >= 540 && rect.h >= 240) {
-    const bw = 136;
-    const bh = 66;
-    const bx = rect.x + rect.w - bw - 14;
-    const by = rect.y + rect.h - bh - 14;
-    const gY = by + bh - 14;
-    ctx.save();
-    ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.34)' : 'rgba(15,23,42,0.28)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(bx + 12, gY);
-    ctx.lineTo(bx + bw - 12, gY);
-    ctx.stroke();
-    if (!ins.isPolarNight && ins.solarAltDeg > 1) {
-      const aRad = clamp(ins.solarAltDeg, 5, 90) * DEG2RAD;
-      const footW = Math.min(bw - 34, 16 / Math.max(0.20, Math.sin(aRad)));
-      const dxR = Math.cos(aRad) * 34;
-      const dyR = Math.sin(aRad) * 34;
-      const midX = bx + bw * 0.52;
-      ctx.fillStyle = isDark ? 'rgba(251, 191, 36, 0.28)' : 'rgba(245, 158, 11, 0.24)';
-      ctx.beginPath();
-      ctx.moveTo(midX - footW * 0.5, gY);
-      ctx.lineTo(midX + footW * 0.5, gY);
-      ctx.lineTo(midX + footW * 0.5 + dxR, gY - dyR);
-      ctx.lineTo(midX - footW * 0.5 + dxR, gY - dyR);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = isDark ? '#fbbf24' : '#d97706';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(midX - footW * 0.5, gY);
-      ctx.lineTo(midX + footW * 0.5, gY);
-      ctx.stroke();
-      labelQueue.push({
-        sx: bx + bw * 0.5,
-        sy: by + 10,
-        text: `มุม ${ins.solarAltDeg.toFixed(0)}° • กว้าง ${ins.beamWidthFactor ? ins.beamWidthFactor.toFixed(1) : '—'}×`,
-        opts: { tier: 'secondary', fontSize: 8.6, priority: 2 }
-      });
-    } else {
-      labelQueue.push({
-        sx: bx + bw * 0.5,
-        sy: by + 28,
-        text: 'กลางคืนขั้วโลก (0°)',
-        opts: { tier: 'secondary', fontSize: 8.6, priority: 2 }
-      });
-    }
-    ctx.restore();
-  }
 
   // Always show active climate zone names (hide Tropical/Polar when axial tilt = 0°!)
   if (state.zoneOverlay === 'koppen') {
@@ -550,7 +1259,7 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   if (showSec) {
     labelQueue.push({
       sx: cx,
-      sy: Math.min(rect.y + rect.h - 14, cy + globeR + 28),
+      sy: Math.min(eRect.y + eRect.h - 14, cy + globeR + 28),
       text: `${MONTH_NAMES_TH[(state.monthIndex ?? 5) % 12]} • ${state.zoneOverlay === 'koppen' ? 'เคิปเปน (D พบเฉพาะซีกเหนือ)' : 'เขตภูมิอากาศตามละติจูด'} • ลากหมุนได้`,
       opts: { tier: 'secondary', fontSize: 10, priority: 2 }
     });
@@ -562,6 +1271,29 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
         opts: { tier: 'secondary', fontSize: 9.5, priority: 2, align: 'right' }
       });
     }
+  }
+
+  const earthBounds = {
+    minX: eRect.x + 8,
+    maxX: eRect.x + eRect.w - 8,
+    minY: eRect.y + 8,
+    maxY: eRect.y + eRect.h - 8,
+    width: eRect.x + eRect.w,
+    height: eRect.y + eRect.h
+  };
+  flushCleanLabels(ctx, labelQueue, earthBounds, {
+    isDark,
+    minGap: 4,
+    dropSecondary: eRect.w <= 640
+  });
+  labelQueue.length = 0;
+
+  ctx.restore(); // end eRect clip
+
+  if (isExpanded && expLayout) {
+    drawBeamInsetExpanded(ctx, expLayout, ins, state, decDeg, isDark, timeSec);
+  } else {
+    drawBeamInsetCompact(ctx, rect, ins, probeLat, isDark, timeSec);
   }
 }
 
@@ -1400,6 +2132,10 @@ export function renderMode1Radiation(ctx, rect, state, timeSec = 0, layoutOpts =
   const labelQueue = [];
   const sub = state.mode1SubView || '1A';
 
+  if (sub !== '1A') {
+    lastBeamInsetHitBoxes = { mode: 'none', expanded: false, isCompactViewport: false, card: null, toggleBtn: null };
+  }
+
   if (sub === '1B') {
     renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue);
   } else if (sub === '1D') {
@@ -1410,10 +2146,12 @@ export function renderMode1Radiation(ctx, rect, state, timeSec = 0, layoutOpts =
     renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue);
   }
 
-  const bounds = { minX: rect.x + 8, maxX: rect.x + rect.w - 8, minY: rect.y + 8, maxY: rect.y + rect.h - 8, width: rect.x + rect.w, height: rect.y + rect.h };
-  flushCleanLabels(ctx, labelQueue, bounds, {
-    isDark,
-    minGap: 4,
-    dropSecondary: rect.w <= 640
-  });
+  if (labelQueue.length > 0) {
+    const bounds = { minX: rect.x + 8, maxX: rect.x + rect.w - 8, minY: rect.y + 8, maxY: rect.y + rect.h - 8, width: rect.x + rect.w, height: rect.y + rect.h };
+    flushCleanLabels(ctx, labelQueue, bounds, {
+      isDark,
+      minGap: 4,
+      dropSecondary: rect.w <= 640
+    });
+  }
 }

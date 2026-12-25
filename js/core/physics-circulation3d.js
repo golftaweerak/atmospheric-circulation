@@ -5,7 +5,7 @@
  * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
  */
 
-import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=12';
+import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=13';
 
 export const CELL_DEFINITIONS = [
   { id: 'hadley', nameTh: 'เซลล์แฮดลีย์', minAbsLat: 0, maxAbsLat: 30, windTh: 'ลมค้า (Trade Winds)' },

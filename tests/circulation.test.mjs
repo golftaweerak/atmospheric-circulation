@@ -33,7 +33,12 @@ import { WORLD_CURRENTS, computeEkmanTransport, computeENSOState, computeWalkerG
 import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from '../js/core/scenarios.js';
 import { LAB_MISSIONS, evaluateMission } from '../js/core/missions.js';
 import { getDefaultLayerVisibility, getCleanLabelColors, drawCleanLabel, labelCollisionGuard } from '../js/render/canvas-labels.js';
-import { renderMode1Radiation } from '../js/render/mode1-radiation.js';
+import {
+  renderMode1Radiation,
+  getLastBeamInsetHitBoxes,
+  computeBeamInsetLayout,
+  computeBeamExpandedLayout
+} from '../js/render/mode1-radiation.js';
 import { renderMode2PressureWind } from '../js/render/mode2-pressure-wind.js';
 import { renderMode3Circulation3D } from '../js/render/mode3-circulation3d.js';
 import { renderMode4OceanEnso } from '../js/render/mode4-ocean-enso.js';
@@ -486,7 +491,11 @@ test('Headless renders of 1A/1B/1C/2A/2B/3A/3B/4A(gyres+ekman)/4B at 360x800 & 8
     for (const [label, fn] of cases) {
       const ctx = makeMockCtx();
       fn(ctx);
-      assert.equal(ctx.log.roundRects, 0, `${vp.name} ${label} must have 0 roundRect calls`);
+      if (label === '1A') {
+        assert.equal(ctx.log.roundRects, 2, `${vp.name} ${label} must emit exactly 2 roundRect calls (inset container + expand glyph)`);
+      } else {
+        assert.equal(ctx.log.roundRects, 0, `${vp.name} ${label} must have 0 roundRect calls`);
+      }
       assert.equal(ctx.log.nanCoords, 0, `${vp.name} ${label} must have 0 NaN moveTo/lineTo coords`);
       assert.ok(ctx.log.fillTexts.length > 0, `${vp.name} ${label} should draw labels`);
       if (label === '2B-geostrophic-dual') {
@@ -510,15 +519,15 @@ test('Headless renders of 1A/1B/1C/2A/2B/3A/3B/4A(gyres+ekman)/4B at 360x800 & 8
   }
 });
 
-// --- Zero-Idle-GPU, Cache v12, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
-test('Zero-Idle-GPU, v12 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
+// --- Zero-Idle-GPU, Cache v13, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
+test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
   const html = readText('index.html');
   assert.ok(html.includes('data-sim-category="meteorology"'));
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=9/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=9/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=12'));
-  assert.ok(html.includes('./js/app.js?v=12'));
+  assert.ok(html.includes('./styles/main.css?v=13'));
+  assert.ok(html.includes('./js/app.js?v=13'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -588,7 +597,7 @@ test('Zero-Idle-GPU, v12 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v12'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v13'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -597,7 +606,7 @@ test('Zero-Idle-GPU, v12 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(sw.includes('./js/render/mode4-ocean-enso.js'));
   assert.ok(sw.includes("cache: 'no-cache'"));
 
-  // Confirm zero stale ?v=2..11 references remain anywhere in js/ (shared /share/ imports use ?v=9)
+  // Confirm zero stale ?v=2..12 references remain anywhere in js/ (shared /share/ imports use ?v=9)
   const staleRefs = [];
   const scanStale = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -608,7 +617,7 @@ test('Zero-Idle-GPU, v12 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '9') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '12') {
+          } else if (m[2] !== '13') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -697,4 +706,94 @@ test('v11: 8 interactive missions fail on startPatch, pass 100% on solvePatch, a
   }
   const s1D = computeDynamicMechanismSummary({ activeMode: 'mode1', mode1SubView: '1D', mountainHeightKm: 3.5, baseRhPct: 82, baseTempC: 24 });
   assert.ok(s1D.titleTh.includes('ภูเขากั้นลม') && s1D.bodyTh.includes('LCL'));
+});
+
+// --- v13 Expandable Mode 1A Solar Beam-Spreading Inset ---
+test('v13: Mode 1A expandable beam-spreading inset (compact pill/card + 50:50 expanded split & Polar Night)', () => {
+  const desktopRect = { x: 0, y: 64, w: 1280, h: 600 };
+  const portraitRect = { x: 0, y: 64, w: 360, h: 578 };
+  const landscapeRect = { x: 0, y: 50, w: 800, h: 246 };
+
+  assert.equal(computeBeamInsetLayout(portraitRect).mode, 'pill');
+  assert.equal(computeBeamInsetLayout(landscapeRect).mode, 'pill');
+  assert.equal(computeBeamInsetLayout(desktopRect).mode, 'card');
+
+  const dExp = computeBeamExpandedLayout(desktopRect);
+  const pExp = computeBeamExpandedLayout(portraitRect);
+  const lExp = computeBeamExpandedLayout(landscapeRect);
+  assert.equal(dExp.isLandscapeSplit, true);
+  assert.equal(dExp.layout, 'vertical');
+  assert.equal(pExp.isLandscapeSplit, false);
+  assert.equal(pExp.layout, 'vertical');
+  assert.equal(lExp.isLandscapeSplit, true);
+  assert.equal(lExp.layout, 'two-column');
+
+  for (const [name, lay] of [['desktop', dExp], ['portrait', pExp], ['landscape', lExp]]) {
+    assert.ok(lay.bottomPad >= 14, `${name} bottomPad must be >= 14`);
+    const e = lay.earthRect;
+    const x = lay.expandedRect;
+    const noOverlap = e.x + e.w <= x.x || x.x + x.w <= e.x || e.y + e.h <= x.y || x.y + x.h <= e.y;
+    assert.equal(noOverlap, true, `${name} earthRect must not overlap expandedRect`);
+    for (const ly of lay.lineYs) {
+      assert.ok(ly <= x.y + x.h - 14, `${name} telemetry lineY (${ly}) must keep >= 14px bottom margin inside expandedRect`);
+      assert.ok(ly >= x.y + lay.headerH, `${name} telemetry lineY (${ly}) must stay below header`);
+    }
+  }
+
+  const cases = [
+    ['desktop-normal', desktopRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: 15 }],
+    ['desktop-near-zenith', desktopRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: 23 }],
+    ['desktop-polar', desktopRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: -75 }],
+    ['portrait-normal', portraitRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: 45 }],
+    ['portrait-polar', portraitRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: -75 }],
+    ['landscape-normal', landscapeRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: 65 }],
+    ['landscape-polar', landscapeRect, { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: -75 }]
+  ];
+
+  for (const [name, r, patch] of cases) {
+    const ctx = makeMockCtx();
+    renderMode1Radiation(ctx, r, {
+      mode1SubView: '1A',
+      zoneOverlay: 'latitude',
+      beamInsetExpanded: true,
+      layers: { showSecondaryLabels: true },
+      ...patch
+    }, 0.4, { isDark: true });
+    assert.equal(ctx.log.roundRects, 2, `${name} expanded 1A must emit exactly 2 roundRect calls (panel + collapse btn)`);
+    assert.equal(ctx.log.nanCoords, 0, `${name} expanded 1A must have 0 NaN coords`);
+    const hb = getLastBeamInsetHitBoxes();
+    assert.equal(hb.expanded, true, `${name} hitbox must report expanded: true`);
+    assert.ok(hb.card && hb.card.w > 0 && hb.card.h > 0, `${name} hitbox card must be non-empty`);
+    assert.ok(hb.toggleBtn && hb.toggleBtn.w > 0 && hb.toggleBtn.h > 0, `${name} hitbox toggleBtn must be non-empty`);
+    assert.ok(ctx.log.fillTexts.includes('ย่อ'), `${name} must render clean "ย่อ" button label`);
+    for (const txt of ctx.log.fillTexts) {
+      assert.equal(txt.includes('undefined'), false, `Unexpected "undefined" in "${txt}" (${name})`);
+      assert.equal(/\bNaN\b/.test(txt), false, `Unexpected "NaN" in "${txt}" (${name})`);
+      assert.equal(txt.includes('(M)'), false, `Hotkey suffix "(M)" must not appear in "${txt}" (${name})`);
+    }
+    if (name.includes('polar')) {
+      assert.ok(ctx.log.fillTexts.some((t) => t.includes('กลางคืนขั้วโลก')), `${name} must display polar night status`);
+    }
+  }
+
+  // Rendering compact 1A returns expanded: false with valid card & toggleBtn
+  const cCtx = makeMockCtx();
+  renderMode1Radiation(cCtx, desktopRect, {
+    mode1SubView: '1A',
+    monthIndex: 5,
+    axialTiltDeg: 23.5,
+    probeLatDeg: 15,
+    beamInsetExpanded: false,
+    layers: { showSecondaryLabels: true }
+  }, 0.4, { isDark: false });
+  const cHb = getLastBeamInsetHitBoxes();
+  assert.equal(cHb.expanded, false);
+  assert.equal(cHb.mode, 'card');
+  assert.ok(cHb.card && cHb.toggleBtn);
+
+  // Switching to 1B clears hitboxes immediately
+  renderMode1Radiation(makeMockCtx(), desktopRect, { mode1SubView: '1B', surfaceId: 'forest', solarAltDeg: 62 }, 0.4, { isDark: true });
+  const cleared = getLastBeamInsetHitBoxes();
+  assert.equal(cleared.card, null);
+  assert.equal(cleared.toggleBtn, null);
 });

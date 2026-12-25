@@ -22,9 +22,9 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=12';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=12';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=12';
+} from '../core/physics-circulation3d.js?v=13';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=13';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=13';
 
 const DEG2RAD = Math.PI / 180;
 
