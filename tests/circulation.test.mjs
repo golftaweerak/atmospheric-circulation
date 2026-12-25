@@ -524,8 +524,8 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
   const html = readText('index.html');
   assert.ok(html.includes('data-sim-category="meteorology"'));
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
-  assert.ok(/\/share\/aurora-shell\.css\?v=9/.test(html));
-  assert.ok(/\/share\/aurora-sidebar\.js\?v=9/.test(html));
+  assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
+  assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
   assert.ok(html.includes('./styles/main.css?v=13'));
   assert.ok(html.includes('./js/app.js?v=13'));
   assert.ok(html.includes('class="gg-skip-link"'));
@@ -597,7 +597,7 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v13'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v14'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -606,7 +606,7 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(sw.includes('./js/render/mode4-ocean-enso.js'));
   assert.ok(sw.includes("cache: 'no-cache'"));
 
-  // Confirm zero stale ?v=2..12 references remain anywhere in js/ (shared /share/ imports use ?v=9)
+  // Confirm zero stale ?v=2..12 references remain anywhere in js/ (shared /share/ imports use ?v=10)
   const staleRefs = [];
   const scanStale = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -616,7 +616,7 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
         const txt = fs.readFileSync(full, 'utf8');
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
-            if (m[2] !== '9') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
+            if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           } else if (m[2] !== '13') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
@@ -796,4 +796,18 @@ test('v13: Mode 1A expandable beam-spreading inset (compact pill/card + 50:50 ex
   const cleared = getLastBeamInsetHitBoxes();
   assert.equal(cleared.card, null);
   assert.equal(cleared.toggleBtn, null);
+});
+
+test('share v10: hybrid lab-switch transition loader (@view-transition, progress bar, delayed overlay, bfcache)', () => {
+  const shareDir = fs.existsSync(path.join(ROOT_DIR, 'share', 'aurora-shell.css'))
+    ? path.join(ROOT_DIR, 'share')
+    : path.resolve(ROOT_DIR, '..', '..', 'share');
+  const shellCss = fs.readFileSync(path.join(shareDir, 'aurora-shell.css'), 'utf8');
+  const sidebarJs = fs.readFileSync(path.join(shareDir, 'aurora-sidebar.js'), 'utf8');
+  assert.ok(shellCss.includes('@view-transition'), 'Must enable Cross-Document View Transitions');
+  assert.ok(shellCss.includes('.gg-nav-progress') && shellCss.includes('.gg-nav-overlay'));
+  assert.equal(/header\.app-header\.gg-topbar\s*\{[^}]*view-transition-name/.test(shellCss), false, 'Must NOT set view-transition-name on header.app-header.gg-topbar');
+  assert.ok(sidebarJs.includes('export function initLabTransitionLoader()'));
+  assert.ok(sidebarJs.includes("window.addEventListener('pageshow'"));
+  assert.equal(/\p{Extended_Pictographic}/gu.test(sidebarJs), false, 'aurora-sidebar.js must have zero emoji');
 });
