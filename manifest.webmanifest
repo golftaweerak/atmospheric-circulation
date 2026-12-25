@@ -1,0 +1,19 @@
+{
+  "name": "การหมุนเวียนอากาศและกระแสน้ำ — Atmospheric Circulation Lab",
+  "short_name": "การหมุนเวียนอากาศ",
+  "description": "ห้องปฏิบัติการจำลองรังสีดวงอาทิตย์ เขตภูมิอากาศ ความกดอากาศ แรงเกิดลม การหมุนเวียนอากาศ 3 เซลล์ กระแสน้ำมหาสมุทร และ ENSO",
+  "lang": "th",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#060b19",
+  "background_color": "#060b19",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ]
+}

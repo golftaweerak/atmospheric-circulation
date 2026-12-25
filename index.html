@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="th" class="dark" data-color-mode="dark" data-sim-category="meteorology">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#060b19">
+  <meta name="description" content="ห้องปฏิบัติการจำลองรังสีดวงอาทิตย์ เขตภูมิอากาศเคิปเปน ความกดอากาศ แรงเกิดลม 4 แรง การหมุนเวียนอากาศ 3 เซลล์ กระแสน้ำมหาสมุทร และเอลนีโญ–ลานีญา">
+  <title>การหมุนเวียนอากาศและกระแสน้ำ — Atmospheric Circulation Lab</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./share/aurora-shell.css?v=9">
+  <link rel="stylesheet" href="./styles/main.css?v=12">
+</head>
+
+<body class="ac-stage-view">
+  <a href="#panelStage" class="gg-skip-link">ข้ามไปยังภาพจำลอง</a>
+  <header class="app-header gg-topbar">
+    <div class="gg-topbar-left">
+      <button type="button" id="ggSidebarToggleBtn" class="gg-menu-pill" aria-expanded="true"
+        aria-controls="controlSidebar" aria-label="ตั้งค่า" title="ตั้งค่า">
+        <svg class="gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="6" x2="20" y2="6"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="18" x2="20" y2="18"></line>
+        </svg>
+        <span class="gg-sr-only">ตั้งค่า</span>
+      </button>
+
+      <a href="./" class="gg-brand-title gg-brand-link">
+        <svg class="gg-brand-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M4.5 9.5c3-.8 5.5 1.8 8.5 1s4.5-2 6.5-1.2"></path>
+          <path d="M4.8 14.5c2.8 1 5.2-1.8 8.2-1s4.2 1.8 6.2.8"></path>
+        </svg>
+        <span class="brand-title">การหมุนเวียนอากาศ</span>
+      </a>
+    </div>
+
+    <nav class="main-tabs gg-main-tabs" role="tablist" aria-label="โหมดการทดลอง">
+      <button type="button" class="tab-btn" role="tab" id="tabBtnMode1" aria-selected="true" data-mode="mode1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+        </svg>
+        <span class="label-full gg-tab-label-desktop">รังสีดวงอาทิตย์ &amp; เขตภูมิอากาศ</span>
+        <span class="label-short gg-tab-label-mobile">รังสี &amp; เขต</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnMode2" aria-selected="false" data-mode="mode2">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M9.5 4.5A2.5 2.5 0 1 1 12 7H3"></path>
+          <path d="M14.5 19.5A2.5 2.5 0 1 0 17 17H3"></path>
+          <path d="M18.5 9.5A2.5 2.5 0 1 1 21 12H3"></path>
+        </svg>
+        <span class="label-full gg-tab-label-desktop">ความกดอากาศ &amp; การเกิดลม</span>
+        <span class="label-short gg-tab-label-mobile">ความกด &amp; ลม</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnMode3" aria-selected="false" data-mode="mode3">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <path d="M3.5 9h17M3.5 15h17"></path>
+        </svg>
+        <span class="label-full gg-tab-label-desktop">การหมุนเวียนอากาศ 3 เซลล์</span>
+        <span class="label-short gg-tab-label-mobile">ลูกโลก 3 มิติ</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnMode4" aria-selected="false" data-mode="mode4">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M2 12c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4-2.5 5-1.5"></path>
+          <path d="M2 17c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 4-2.5 5-1.5"></path>
+        </svg>
+        <span class="label-full gg-tab-label-desktop">กระแสน้ำมหาสมุทร &amp; เอลนีโญ</span>
+        <span class="label-short gg-tab-label-mobile">มหาสมุทร</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" id="tabBtnCharts" aria-selected="false" data-mode="charts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M3 3v18h18"></path>
+          <path d="m7 15 4-4 4 3 5-7"></path>
+        </svg>
+        <span class="label-full gg-tab-label-desktop">กราฟวิเคราะห์ข้อมูลสด</span>
+        <span class="label-short gg-tab-label-mobile">กราฟ</span>
+      </button>
+    </nav>
+
+    <div class="gg-topbar-right header-actions">
+      <button type="button" id="nightVisionBtn" class="gg-icon-btn" hidden data-disable-night-vision="true"
+        aria-hidden="true" tabindex="-1" aria-label="โหมดไฟฉายสีแดง">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
+
+      <button type="button" id="ggColorModeBtn" class="gg-icon-btn" aria-label="สลับโหมดสว่างหรือมืด" title="สลับโหมดสว่าง/มืด">
+        <svg class="gg-theme-icon-sun gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+        </svg>
+        <svg class="gg-theme-icon-moon gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+        </svg>
+      </button>
+
+      <button type="button" class="gg-icon-btn" id="openGuideBtn" aria-label="เปิดคู่มือการใช้งาน" title="คู่มือสรุปบทเรียน">
+        <svg class="gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+          <path d="M12 17h.01"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <aside id="controlSidebar" class="gg-aurora-sidebar" aria-label="แผงควบคุมตัวแปรอุตุนิยมวิทยา">
+    <div class="gg-aurora-surface">
+      <div class="gg-aurora-glow" aria-hidden="true"></div>
+      <div class="gg-sidebar-header">
+        <h2 class="gg-sidebar-title">ควบคุมการทดลอง</h2>
+        <button type="button" id="ggSidebarCloseBtn" class="gg-icon-btn" aria-label="ปิดแผงควบคุม">
+          <svg class="gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="gg-sidebar-body">
+        <div class="ac-sb-tabs" role="tablist" aria-label="แท็บย่อยแผงควบคุม">
+          <button type="button" class="ac-sb-tab is-active" data-sb-tab="params" role="tab" aria-selected="true">ตัวแปร</button>
+          <button type="button" class="ac-sb-tab" data-sb-tab="discover" role="tab" aria-selected="false">ภารกิจ</button>
+          <button type="button" class="ac-sb-tab" data-sb-tab="layers" role="tab" aria-selected="false">แสดงผล</button>
+        </div>
+
+        <!-- Tab: Params (strictly contextual per active sub-view) -->
+        <div class="ac-sb-pane" data-sb-pane="params">
+          <!-- 1A: Globe & Climate Zones -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="1A">
+            <h3 class="ac-card-title">โลกเอียงแกน &amp; เขตภูมิอากาศ</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slMonth">เดือน (มุมเอียงแสงอาทิตย์)</label><span class="ac-val" id="slMonthVal">มิ.ย.</span></div>
+              <input type="range" id="slMonth" min="0" max="11" step="1" value="5">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slTilt">มุมเอียงแกนโลก</label><span class="ac-val" id="slTiltVal">23.5°</span></div>
+              <input type="range" id="slTilt" min="0" max="30" step="0.5" value="23.5">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slProbeLat">ละติจูดวัดความเข้มรังสี</label><span class="ac-val" id="slProbeLatVal">15°N</span></div>
+              <input type="range" id="slProbeLat" min="-90" max="90" step="1" value="15">
+            </div>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-zone-overlay="latitude">3 เขตละติจูด</button>
+              <button type="button" class="ac-seg-btn" data-zone-overlay="koppen">เคิปเปน</button>
+            </div>
+          </div>
+
+          <!-- 1B: Albedo & Radiation Budget (Full-Screen) -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="1B" hidden>
+            <h3 class="ac-card-title">อัลบีโด &amp; สมดุลรังสี</h3>
+            <div class="ac-field">
+              <label for="selSurface" class="ac-field-head">ชนิดพื้นผิว</label>
+              <select id="selSurface" class="ac-select">
+                <option value="snow">หิมะและน้ำแข็ง (0.85)</option>
+                <option value="desert">ทะเลทรายแห้ง (0.35)</option>
+                <option value="forest" selected>ป่าไม้และทุ่งหญ้า (0.16)</option>
+                <option value="asphalt">พื้นยางมะตอย/เมือง (0.08)</option>
+                <option value="ocean">ผิวน้ำทะเล (แปรผันตามมุมแสง)</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slSolarAlt">มุมเงยดวงอาทิตย์</label><span class="ac-val" id="slSolarAltVal">62°</span></div>
+              <input type="range" id="slSolarAlt" min="5" max="90" step="1" value="62">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slCloud">ปริมาณเมฆ</label><span class="ac-val" id="slCloudVal">20%</span></div>
+              <input type="range" id="slCloud" min="0" max="100" step="1" value="20">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slAerosol">ละอองลอย</label><span class="ac-val" id="slAerosolVal">10%</span></div>
+              <input type="range" id="slAerosol" min="0" max="100" step="1" value="10">
+            </div>
+            <details class="ac-more-details">
+              <summary>ปรับค่าอัลบีโดแบบละเอียด</summary>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slCustomAlbedo">ปรับค่าอัลบีโดเอง</label><span class="ac-val" id="slCustomAlbedoVal">0.16</span></div>
+                <input type="range" id="slCustomAlbedo" min="0.05" max="0.90" step="0.01" value="0.16">
+              </div>
+            </details>
+          </div>
+
+          <!-- 1D: Dedicated Full-Screen Orographic Rain Shadow & Condensation Airflow -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="1D" hidden>
+            <h3 class="ac-card-title">ภูเขากั้นลม &amp; เขตเงาฝน</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slMtnH">ความสูงภูเขากั้นลม</label><span class="ac-val" id="slMtnHVal">2.5 km</span></div>
+              <input type="range" id="slMtnH" min="0.5" max="5" step="0.1" value="2.5">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slBaseRh">ความชื้นสัมพัทธ์หน้ารับลม</label><span class="ac-val" id="slBaseRhVal">78%</span></div>
+              <input type="range" id="slBaseRh" min="30" max="100" step="1" value="78">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slBaseTemp">อุณหภูมิฐานเขา</label><span class="ac-val" id="slBaseTempVal">30°C</span></div>
+              <input type="range" id="slBaseTemp" min="10" max="40" step="1" value="30">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slWindSpeed">ความเร็วลมปะทะเขา</label><span class="ac-val" id="slWindSpeedVal">10 m/s</span></div>
+              <input type="range" id="slWindSpeed" min="2" max="25" step="1" value="10">
+            </div>
+          </div>
+
+          <!-- 1C: Vertical Atmosphere -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="1C" hidden>
+            <h3 class="ac-card-title">ชั้นบรรยากาศแนวดิ่ง</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slProbeAlt">ความสูงตรวจสอบบรรยากาศ</label><span class="ac-val" id="slProbeAltVal">28 km</span></div>
+              <input type="range" id="slProbeAlt" min="0" max="120" step="1" value="28">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slOzonePct">ปริมาณโอโซนสตราโตสเฟียร์</label><span class="ac-val" id="slOzonePctVal">100%</span></div>
+              <input type="range" id="slOzonePct" min="0" max="150" step="5" value="100">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slAtmoLat">ละติจูด (ระดับโทรโพพอส)</label><span class="ac-val" id="slAtmoLatVal">45°</span></div>
+              <input type="range" id="slAtmoLat" min="0" max="90" step="5" value="45">
+            </div>
+          </div>
+
+          <!-- 2A: Thermal Circulation, Coast & Monsoon -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="2A" hidden>
+            <h3 class="ac-card-title">ลมความร้อน &amp; ชายหาด</h3>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-wind-sub="cities">2 เมือง</button>
+              <button type="button" class="ac-seg-btn" data-wind-sub="coast">ชายหาด</button>
+              <button type="button" class="ac-seg-btn" data-wind-sub="monsoon">มรสุม</button>
+            </div>
+            <div class="ac-wind-sub" data-wind-panel="cities">
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slTempL">อุณหภูมิเมือง A</label><span class="ac-val" id="slTempLVal">22°C</span></div>
+                <input type="range" id="slTempL" min="10" max="42" step="1" value="22">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slTempR">อุณหภูมิเมือง B</label><span class="ac-val" id="slTempRVal">34°C</span></div>
+                <input type="range" id="slTempR" min="10" max="42" step="1" value="34">
+              </div>
+            </div>
+            <div class="ac-wind-sub" data-wind-panel="coast" hidden>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slCoastHour">เวลา (รอบ 24 ชม.)</label><span class="ac-val" id="slCoastHourVal">14:00</span></div>
+                <input type="range" id="slCoastHour" min="0" max="24" step="0.5" value="14">
+              </div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-coast-tod="day">กลางวัน (ลมทะเล)</button>
+                <button type="button" class="ac-seg-btn" data-coast-tod="night">กลางคืน (ลมบก)</button>
+              </div>
+            </div>
+            <div class="ac-wind-sub" data-wind-panel="monsoon" hidden>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slMonsoonDelta">ผลต่างอุณหภูมิบก−ทะเล (ΔT)</label><span class="ac-val" id="slMonsoonDeltaVal">+7°C</span></div>
+                <input type="range" id="slMonsoonDelta" min="-20" max="14" step="1" value="7">
+              </div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-monsoon="summer">มรสุม SW</button>
+                <button type="button" class="ac-seg-btn" data-monsoon="winter">มรสุม NE</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2B: Isobar & 4 Forces -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="2B" hidden>
+            <h3 class="ac-card-title">สนามไอโซบาร์ &amp; แรงทั้ง 4</h3>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-center-type="L">หย่อม L</button>
+              <button type="button" class="ac-seg-btn" data-center-type="H">บริเวณ H</button>
+            </div>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-alt-mode="surface">ลมผิวพื้น</button>
+              <button type="button" class="ac-seg-btn" data-alt-mode="upper">ลมระดับบน</button>
+              <button type="button" class="ac-seg-btn" data-alt-mode="geostrophic">PGF = CF</button>
+            </div>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-hemi-view="nh">ซีกเหนือ</button>
+              <button type="button" class="ac-seg-btn" data-hemi-view="sh">ซีกใต้</button>
+              <button type="button" class="ac-seg-btn" data-hemi-view="dual">เทียบ 2 ซีก</button>
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slWindLat">ละติจูด (คอริออลิส)</label><span class="ac-val" id="slWindLatVal">15°N</span></div>
+              <input type="range" id="slWindLat" min="-60" max="60" step="1" value="15">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slPGrad">ความชันความกดอากาศ (hPa/100km)</label><span class="ac-val" id="slPGradVal">1.5</span></div>
+              <input type="range" id="slPGrad" min="0.5" max="4.0" step="0.1" value="1.5">
+            </div>
+            <div class="ac-field" id="acStormRadiusField">
+              <div class="ac-field-head"><label for="slStormRadius">รัศมีวงไอโซบาร์ (r)</label><span class="ac-val" id="slStormRadiusVal">600 km</span></div>
+              <input type="range" id="slStormRadius" min="200" max="2000" step="50" value="600">
+            </div>
+            <div class="ac-field" id="acIsobarCurveField" hidden>
+              <div class="ac-field-head"><label for="slIsobarCurve">ความโค้งไอโซบาร์ (ตรง → พายุ)</label><span class="ac-val" id="slIsobarCurveVal">0%</span></div>
+              <input type="range" id="slIsobarCurve" min="0" max="100" step="5" value="0">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slFriction">แรงเสียดทานผิวพื้น</label><span class="ac-val" id="slFrictionVal">0.35</span></div>
+              <input type="range" id="slFriction" min="0" max="0.8" step="0.05" value="0.35">
+            </div>
+          </div>
+
+          <!-- 3A: 3D Globe 1-Cell vs 3-Cell -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="3A" hidden>
+            <h3 class="ac-card-title">ลูกโลก 3 มิติ &amp; 3 เซลล์</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slOmegaScale">อัตราการหมุนของโลก (Ω)</label><span class="ac-val" id="slOmegaScaleVal">1.0×</span></div>
+              <input type="range" id="slOmegaScale" min="0" max="2.0" step="0.1" value="1.0">
+            </div>
+            <label class="ac-switch-row" for="chkRotatingEarth">
+              <span>โลกหมุนรอบตัวเอง (3 เซลล์)</span>
+              <input type="checkbox" id="chkRotatingEarth" checked>
+            </label>
+            <label class="ac-switch-row" for="chkSpinGlobe3D">
+              <span>หมุนลูกโลกอัตโนมัติ</span>
+              <input type="checkbox" id="chkSpinGlobe3D" checked>
+            </label>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slMonth3">เดือน (ตำแหน่งร่อง ITCZ)</label><span class="ac-val" id="slMonth3Val">มิ.ย.</span></div>
+              <input type="range" id="slMonth3" min="0" max="11" step="1" value="5">
+            </div>
+            <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam3D">รีเซ็ตมุมกล้อง 3 มิติ</button>
+          </div>
+
+          <!-- 3B: Asia & Thailand Monthly Monsoon -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="3B" hidden>
+            <h3 class="ac-card-title">มรสุมเอเชีย &amp; ประเทศไทย</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slMonth3B">เดือน (ม.ค.–ธ.ค.)</label><span class="ac-val" id="slMonth3BVal">มิ.ย.</span></div>
+              <input type="range" id="slMonth3B" min="0" max="11" step="1" value="5">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slMonsoonStrength">กำลังความต่างความร้อนบก–ทะเล</label><span class="ac-val" id="slMonsoonStrengthVal">100%</span></div>
+              <input type="range" id="slMonsoonStrength" min="0.3" max="1.6" step="0.1" value="1.0">
+            </div>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn" data-monsoon-month="0">ม.ค. (NE)</button>
+              <button type="button" class="ac-seg-btn" data-monsoon-month="6">ก.ค. (ทิ้งช่วง)</button>
+              <button type="button" class="ac-seg-btn" data-monsoon-month="8">ก.ย. (SW)</button>
+            </div>
+          </div>
+
+          <!-- 4A: Global Ocean Gyres & Ekman -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4A" hidden>
+            <h3 class="ac-card-title">กระแสน้ำโลก &amp; น้ำผุด–น้ำจม</h3>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn is-active" data-m4a-focus="gyres">กระแสน้ำโลก</button>
+              <button type="button" class="ac-seg-btn" data-m4a-focus="ekman">น้ำผุด–น้ำจม</button>
+            </div>
+            <div class="ac-gyre-controls" id="acGyreControls">
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slGyreWind">กำลังลมประจำโลก</label><span class="ac-val" id="slGyreWindVal">100%</span></div>
+                <input type="range" id="slGyreWind" min="0" max="180" step="5" value="100">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slGyreOmega">อัตราการหมุนโลก (คอริออลิส)</label><span class="ac-val" id="slGyreOmegaVal">1.0×</span></div>
+                <input type="range" id="slGyreOmega" min="0" max="1.5" step="0.1" value="1.0">
+              </div>
+            </div>
+            <div class="ac-ekman-controls" id="acEkmanControls" hidden>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slEkmanLat">ละติจูดชายฝั่ง</label><span class="ac-val" id="slEkmanLatVal">15°S</span></div>
+                <input type="range" id="slEkmanLat" min="-45" max="45" step="5" value="-15">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slEkmanWindDir">ทิศลมพัดไป (0°=เหนือ, 90°=ตะวันออก)</label><span class="ac-val" id="slEkmanWindDirVal">0°</span></div>
+                <input type="range" id="slEkmanWindDir" min="0" max="360" step="15" value="0">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slEkmanWindSpeed">ความเร็วลมชายฝั่ง</label><span class="ac-val" id="slEkmanWindSpeedVal">10 m/s</span></div>
+                <input type="range" id="slEkmanWindSpeed" min="2" max="20" step="1" value="10">
+              </div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-ekman-wind="0">ลมพัดขึ้นเหนือ</button>
+                <button type="button" class="ac-seg-btn" data-ekman-wind="180">ลมพัดลงใต้</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 4B: Pacific ENSO -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4B" hidden>
+            <h3 class="ac-card-title">แปซิฟิก: เอลนีโญ &amp; ลานีญา</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slTradeWind">กำลังลมค้าแปซิฟิก (สาเหตุ)</label><span class="ac-val" id="slTradeWindVal">100%</span></div>
+              <input type="range" id="slTradeWind" min="15" max="185" step="1" value="100">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slOni">ดัชนี ONI (°C)<small class="ac-subnote">ดัชนีอุณหภูมิผิวน้ำทะเลแปซิฟิก</small></label><span class="ac-val" id="slOniVal">0.0 °C</span></div>
+              <input type="range" id="slOni" min="-2.5" max="2.5" step="0.1" value="0">
+            </div>
+            <div class="ac-seg">
+              <button type="button" class="ac-seg-btn" data-oni-preset="-1.8">ลานีญา</button>
+              <button type="button" class="ac-seg-btn is-active" data-oni-preset="0">ปกติ</button>
+              <button type="button" class="ac-seg-btn" data-oni-preset="2.0">เอลนีโญ</button>
+            </div>
+            <p id="acEnsoSummary" class="ac-summary-note"></p>
+          </div>
+
+          <!-- Charts -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="charts" hidden>
+            <h3 class="ac-card-title">เลือกสถานีเทียบแผนภูมิภูมิอากาศ</h3>
+            <div class="ac-field">
+              <label for="selStationA" class="ac-field-head">สถานีที่ 1</label>
+              <select id="selStationA" class="ac-select">
+                <option value="chiang-mai" selected>เชียงใหม่ (Aw)</option>
+                <option value="khon-kaen">ขอนแก่น (Aw)</option>
+                <option value="nakhon-si">นครศรีธรรมราช (Af)</option>
+                <option value="ranong">ระนอง (Am)</option>
+              </select>
+            </div>
+            <div class="ac-field">
+              <label for="selStationB" class="ac-field-head">สถานีที่ 2</label>
+              <select id="selStationB" class="ac-select">
+                <option value="chiang-mai">เชียงใหม่ (Aw)</option>
+                <option value="khon-kaen">ขอนแก่น (Aw)</option>
+                <option value="nakhon-si" selected>นครศรีธรรมราช (Af)</option>
+                <option value="ranong">ระนอง (Am)</option>
+              </select>
+            </div>
+            <details class="ac-more-details" open>
+              <summary>ปรับตัวแปรดูกราฟสด</summary>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slChMonth">เดือน</label><span class="ac-val" id="slChMonthVal">มิ.ย.</span></div>
+                <input type="range" id="slChMonth" min="0" max="11" step="1" value="5">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slChTilt">มุมเอียงแกนโลก</label><span class="ac-val" id="slChTiltVal">23.5°</span></div>
+                <input type="range" id="slChTilt" min="0" max="30" step="0.5" value="23.5">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slChPGrad">ความชันความกดอากาศ</label><span class="ac-val" id="slChPGradVal">1.5</span></div>
+                <input type="range" id="slChPGrad" min="0.5" max="4.0" step="0.1" value="1.5">
+              </div>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slChOni">ดัชนี ONI (°C)</label><span class="ac-val" id="slChOniVal">0.0 °C</span></div>
+                <input type="range" id="slChOni" min="-2.5" max="2.5" step="0.1" value="0">
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- Tab: Interactive Missions & Discovery Scenarios -->
+        <div class="ac-sb-pane" data-sb-pane="discover" hidden>
+          <div id="acMissionHeader" class="gg-rpg-card ac-card ac-mission-summary">
+            <div class="ac-mission-summary-head">
+              <strong id="acMissionProgressText">ผ่านแล้ว 0/8 ภารกิจ</strong>
+              <button type="button" class="ac-mini-btn" id="acMissionResetBtn" title="ล้างความคืบหน้าภารกิจ">ล้างค่า</button>
+            </div>
+            <div class="ac-mission-track"><div class="ac-mission-fill" id="acMissionProgressFill" role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" style="width:0%"></div></div>
+          </div>
+          <div id="acMissionList"></div>
+          <details class="ac-more-details">
+            <summary>กรณีศึกษาด่วน (14 ชุด)</summary>
+            <div id="acScenarioList"></div>
+          </details>
+        </div>
+
+        <!-- Tab: Layers -->
+        <div class="ac-sb-pane" data-sb-pane="layers" hidden>
+          <div class="gg-rpg-card ac-card">
+            <h3 class="ac-card-title">ตั้งค่าการแสดงผล</h3>
+            <label class="ac-switch-row" for="sbChkSecondaryLabels">
+              <span>แสดงป้ายกำกับรอง</span>
+              <input type="checkbox" id="sbChkSecondaryLabels" data-layer-sync="showSecondaryLabels">
+            </label>
+            <label class="ac-switch-row" for="sbChkForceVectors" data-layer-mode="2B">
+              <span>เวกเตอร์แรงทั้ง 4</span>
+              <input type="checkbox" id="sbChkForceVectors" data-layer-sync="showForceVectors" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkIsobars" data-layer-mode="2B">
+              <span>เส้นไอโซบาร์ความกดอากาศ</span>
+              <input type="checkbox" id="sbChkIsobars" data-layer-sync="showIsobars" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkCrossSection" data-layer-mode="2B-cross">
+              <span>ภาพตัดขวางแนวดิ่ง H/L</span>
+              <input type="checkbox" id="sbChkCrossSection" data-layer-sync="showCrossSection" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkStormClouds" data-layer-mode="2B">
+              <span>เมฆพายุหมุน (2 มิติ)</span>
+              <input type="checkbox" id="sbChkStormClouds" data-layer-sync="showStormClouds" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkSurfWinds3D" data-layer-mode="3A">
+              <span>ลมผิวพื้น (3 มิติ)</span>
+              <input type="checkbox" id="sbChkSurfWinds3D" data-layer-sync="showSurfaceWinds3D" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkUpperWinds3D" data-layer-mode="3A">
+              <span>ลมชั้นบน &amp; กระแสลมกรด</span>
+              <input type="checkbox" id="sbChkUpperWinds3D" data-layer-sync="showUpperWinds3D" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkAtmShell3D" data-layer-mode="3A">
+              <span>เปลือกบรรยากาศ 3 มิติ</span>
+              <input type="checkbox" id="sbChkAtmShell3D" data-layer-sync="showAtmShell3D" checked>
+            </label>
+            <label class="ac-switch-row" for="sbChkGlobeClouds3D" data-layer-mode="3A">
+              <span>เมฆแถบ ITCZ &amp; ขั้วโลก</span>
+              <input type="checkbox" id="sbChkGlobeClouds3D" data-layer-sync="showGlobeClouds3D" checked>
+            </label>
+          </div>
+        </div>
+
+        <div id="ggLabSwitcherSlot" class="gg-lab-switcher-slot"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main class="gg-workspace-main">
+    <section id="panelStage" class="ac-tab-panel ac-stage-panel" role="tabpanel">
+      <h1 class="gg-sr-only">การหมุนเวียนอากาศและกระแสน้ำ</h1>
+      <div class="ac-canvas-wrap" id="acCanvasWrap">
+        <canvas id="acCanvas" role="img" tabindex="0" aria-label="แผนภาพจำลองการหมุนเวียนอากาศและกระแสน้ำ"></canvas>
+      </div>
+
+      <div class="ac-stage-top">
+        <div class="ac-toolbar-pill" id="acSubViewBar" role="toolbar" aria-label="มุมมองย่อย"></div>
+        <div class="ac-toolbar-pill">
+          <button type="button" class="ac-chip-btn" id="acDisplayBtn" aria-expanded="false" aria-controls="acDisplayPopover">
+            <span>แสดงผล ▾</span>
+          </button>
+          <span class="ac-sep" id="acMechSep" hidden aria-hidden="true"></span>
+          <button type="button" class="ac-chip-btn" id="acMechReopenBtn" hidden title="เปิดกล่องสรุปกลไก">
+            <span>สรุปกลไก</span>
+          </button>
+          <span class="ac-sep ac-split-btn" aria-hidden="true"></span>
+          <button type="button" class="ac-chip-btn ac-split-btn" id="acSplitBtn" aria-pressed="false" title="เปิดภาพจำลองคู่กราฟวิเคราะห์สด 50:50">
+            <span>จอคู่ 50:50</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ac-mech-bar" id="acMechanismBar">
+        <div class="ac-mech-head">
+          <strong id="acMechTitle">รังสีดวงอาทิตย์</strong>
+          <div class="ac-mech-actions">
+            <button type="button" class="ac-mini-btn" id="acMechToggleBtn" aria-expanded="true">ย่อ</button>
+            <button type="button" class="ac-mini-btn" id="acMechCloseBtn" aria-label="ปิดสรุปกลไก">ปิด</button>
+          </div>
+        </div>
+        <div class="ac-mech-body" id="acMechBody" aria-live="polite">กำลังคำนวณสรุปกลไกตามตัวแปรปัจจุบัน...</div>
+      </div>
+
+      <div class="ac-mission-hud" id="acMissionHud" hidden role="region" aria-label="เช็กลิสต์ภารกิจสด">
+        <div class="ac-mech-head">
+          <div class="ac-mission-hud-title-wrap">
+            <strong id="acMissionHudTitle">ภารกิจ</strong>
+            <span id="acMissionHudBadge" class="ac-mission-badge" aria-live="polite">0/3</span>
+          </div>
+          <div class="ac-mech-actions">
+            <button type="button" class="ac-mini-btn" id="acMissionHudToggleBtn" aria-expanded="true">ย่อ</button>
+            <button type="button" class="ac-mini-btn" id="acMissionHudCloseBtn" aria-label="ปิดภารกิจ">ปิด</button>
+          </div>
+        </div>
+        <div class="ac-mission-hud-body" id="acMissionHudBody">
+          <p id="acMissionHudGoal" class="ac-mission-goal"></p>
+          <ul id="acMissionHudChecks" class="ac-mission-checks"></ul>
+          <p id="acMissionHudHint" class="ac-mission-hint" hidden></p>
+          <div class="ac-mission-actions">
+            <button type="button" class="ac-mini-btn" id="acMissionHintBtn">คำใบ้</button>
+            <button type="button" class="ac-mini-btn" id="acMissionSolveBtn">เฉลยตั้งค่า</button>
+            <button type="button" class="ac-mini-btn is-accent" id="acMissionNextBtn" hidden>ภารกิจถัดไป</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ac-first-tip" id="acFirstTimeTip" hidden role="status">
+        <span>แตะแถบด้านบนสลับมุมมอง • ลากลูกโลกเพื่อหมุน • กดเล่นดูอนุภาค</span>
+        <button type="button" id="acTipCloseBtn" class="ac-tip-close" aria-label="ซ่อนคำแนะนำ">×</button>
+      </div>
+
+      <div class="ac-quick-wrap" id="acQuickWrap" hidden>
+        <div class="ac-quick-bar" id="acQuickBar" role="region" aria-label="ปรับตัวแปรด่วน"></div>
+      </div>
+
+      <div class="ac-dock-wrap">
+        <div class="ac-dock" id="acControlDock">
+          <button type="button" class="ac-dock-btn is-primary" id="acPlayBtn" aria-pressed="false" aria-label="เล่นหรือหยุดแอนิเมชัน">
+            <svg id="acPlayIcon" class="ac-icon-play" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"></polygon>
+            </svg>
+            <svg id="acPauseIcon" class="ac-icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16" fill="currentColor" stroke="none"></rect>
+              <rect x="14" y="4" width="4" height="16" fill="currentColor" stroke="none"></rect>
+            </svg>
+          </button>
+          <button type="button" class="ac-dock-btn" id="acSpeedBtn" title="ความเร็วแอนิเมชัน">1×</button>
+          <span class="ac-dock-status" id="acDockStatus" aria-live="polite">หยุดนิ่ง</span>
+          <button type="button" class="ac-dock-btn ac-quick-toggle" id="acQuickToggleBtn" aria-expanded="true" aria-controls="acQuickWrap" title="เปิดหรือซ่อนแถบปรับตัวแปรสด">ปรับค่า</button>
+          <button type="button" class="ac-dock-btn" id="acResetBtn" aria-label="รีเซ็ตค่าเริ่มต้น">รีเซ็ต</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="panelCharts" class="ac-tab-panel ac-charts-panel" role="tabpanel" hidden>
+      <div class="ac-charts-header">
+        <h2>กราฟวิเคราะห์ข้อมูลสด (เส้นประ = ค่าอ้างอิงพื้นฐาน)</h2>
+        <p>อัปเดตทันทีตามตัวแปรที่ปรับในแผงควบคุมทั้ง 4 โหมด</p>
+      </div>
+      <div class="ac-chart-grid">
+        <article class="ac-chart-card">
+          <h2>ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)</h2>
+          <p>เส้นเขียว = เดือนปัจจุบัน • เส้นประ = วันวิษุวัต (เดคลิเนชัน 0°)</p>
+          <canvas id="acChartInsolation" class="ac-chart-canvas" role="img" aria-label="ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2 id="acClimoATitle">แผนภูมิภูมิอากาศ: เชียงใหม่ (Aw)</h2>
+          <p>แท่งฟ้า = ฝน (mm) • เส้นส้ม = อุณหภูมิ (°C) • เส้นประ 60 mm</p>
+          <canvas id="acChartClimoA" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: เชียงใหม่ (Aw)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2 id="acClimoBTitle">แผนภูมิภูมิอากาศ: นครศรีธรรมราช (Af)</h2>
+          <p id="acClimoBSub">ฝนชุกตลอดปี (มรสุม NE ผ่านอ่าวไทยตกหนัก พ.ย.–ธ.ค.)</p>
+          <canvas id="acChartClimoB" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: นครศรีธรรมราช (Af)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2>โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)</h2>
+          <p>เส้นโค้งแสดงการสลับเพิ่ม–ลดอุณหภูมิตามชั้นและรอยต่อ 90 km</p>
+          <canvas id="acChartAtmosphere" class="ac-chart-canvas" role="img" aria-label="โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2>ความเร็วลมตามละติจูด (m/s)</h2>
+          <p>เส้นเขียว = สภาวะปัจจุบัน • เส้นประ = ลมระดับบนไร้แรงเสียดทาน</p>
+          <canvas id="acChartWind" class="ac-chart-canvas" role="img" aria-label="ความเร็วลมตามละติจูด (m/s)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2>ความกดอากาศผิวพื้นตามละติจูด (hPa)</h2>
+          <p id="acCircChartSub">เส้นน้ำเงิน = 3 เซลล์ • เส้นประ = โลกไม่หมุน (1 เซลล์)</p>
+          <canvas id="acChartCirculation" class="ac-chart-canvas" role="img" aria-label="ความกดอากาศผิวพื้นตามละติจูด (hPa)"></canvas>
+        </article>
+        <article class="ac-chart-card">
+          <h2>ความลึกเทอร์โมไคลน์แปซิฟิก (120°E → 80°W)</h2>
+          <p>เส้นส้ม = ONI ปัจจุบัน • เส้นประ = สภาวะปกติ (Neutral)</p>
+          <canvas id="acChartENSO" class="ac-chart-canvas" role="img" aria-label="ความลึกเทอร์โมไคลน์แปซิฟิก (120°E → 80°W)"></canvas>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div id="acDisplayPopover" class="ac-popover" hidden role="dialog" aria-label="ตั้งค่าการแสดงผล">
+    <div class="ac-popover-head">
+      <h3>แสดงผลบนแผนภาพ</h3>
+      <button type="button" class="ac-icon-close" id="acDisplayCloseBtn" aria-label="ปิด">×</button>
+    </div>
+    <label class="ac-switch-row" for="popChkSecondaryLabels">
+      <span>แสดงป้ายกำกับรอง</span>
+      <input type="checkbox" id="popChkSecondaryLabels" data-layer-sync="showSecondaryLabels">
+    </label>
+    <label class="ac-switch-row" for="popChkForceVectors" data-layer-mode="2B">
+      <span>เวกเตอร์แรงทั้ง 4</span>
+      <input type="checkbox" id="popChkForceVectors" data-layer-sync="showForceVectors" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkIsobars" data-layer-mode="2B">
+      <span>เส้นไอโซบาร์ความกดอากาศ</span>
+      <input type="checkbox" id="popChkIsobars" data-layer-sync="showIsobars" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkCrossSection" data-layer-mode="2B-cross">
+      <span>ภาพตัดขวางแนวดิ่ง H/L</span>
+      <input type="checkbox" id="popChkCrossSection" data-layer-sync="showCrossSection" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkStormClouds" data-layer-mode="2B">
+      <span>เมฆพายุหมุน (2 มิติ)</span>
+      <input type="checkbox" id="popChkStormClouds" data-layer-sync="showStormClouds" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkSurfWinds3D" data-layer-mode="3A">
+      <span>ลมผิวพื้น (3 มิติ)</span>
+      <input type="checkbox" id="popChkSurfWinds3D" data-layer-sync="showSurfaceWinds3D" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkUpperWinds3D" data-layer-mode="3A">
+      <span>ลมชั้นบน &amp; กระแสลมกรด</span>
+      <input type="checkbox" id="popChkUpperWinds3D" data-layer-sync="showUpperWinds3D" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkAtmShell3D" data-layer-mode="3A">
+      <span>เปลือกบรรยากาศ 3 มิติ</span>
+      <input type="checkbox" id="popChkAtmShell3D" data-layer-sync="showAtmShell3D" checked>
+    </label>
+    <label class="ac-switch-row" for="popChkGlobeClouds3D" data-layer-mode="3A">
+      <span>เมฆแถบ ITCZ &amp; ขั้วโลก</span>
+      <input type="checkbox" id="popChkGlobeClouds3D" data-layer-sync="showGlobeClouds3D" checked>
+    </label>
+  </div>
+
+  <dialog id="guideDialog" class="ac-guide-dialog" aria-labelledby="guideDialogTitle">
+    <div class="ac-guide-head">
+      <h2 id="guideDialogTitle">คู่มือการหมุนเวียนอากาศและกระแสน้ำ (ว30162 บทที่ 8)</h2>
+      <form method="dialog"><button type="submit" class="ac-icon-close" aria-label="ปิดคู่มือ">×</button></form>
+    </div>
+    <p style="font-size:0.86rem;line-height:1.6;">ห้องทดลองนี้เน้นการปรับตัวแปรและสังเกตปรากฏการณ์จริงแบบโต้ตอบ ครบทั้งรังสีดวงอาทิตย์และอัลบีโด ภูเขากั้นลมและเงาฝน แผนภาพบรรยากาศ 0–120 km แรงเกิดลม 4 แรง การหมุนเวียนอากาศ 3 เซลล์ และเอนโซ (ENSO)</p>
+    <ul style="font-size:0.84rem;line-height:1.65;">
+      <li><strong>แท็บ 1 (รังสี &amp; เขต):</strong> สลับมุมมองย่อย รังสี &amp; เขต, อัลบีโด, เงาฝน และบรรยากาศ 120 km</li>
+      <li><strong>แท็บ 2 (ความกด &amp; ลม):</strong> สลับ ลมความร้อน/ลมทะเล–บก/มรสุม และ สนามเส้นไอโซบาร์ H/L (รองรับ PGF = CF และเทียบ 2 ซีกโลก)</li>
+      <li><strong>แท็บ 3 (ลูกโลก 3 มิติ):</strong> การหมุนเวียนอากาศ 3 เซลล์เทียบโลกไม่หมุน (1 เซลล์) และแผนที่มรสุมเอเชีย–ไทย</li>
+      <li><strong>แท็บ 4 (มหาสมุทร):</strong> กระแสน้ำไจร์โลก, น้ำผุด–น้ำจมชายฝั่ง และบล็อก 3 มิติเอลนีโญ–ลานีญา</li>
+      <li><strong>จอคู่ 50:50 (จอใหญ่ ≥ 1024px):</strong> กดปุ่ม “จอคู่ 50:50” เพื่อดูภาพจำลองคู่กราฟวิเคราะห์สดพร้อมกัน</li>
+    </ul>
+    <form method="dialog" style="text-align:right;"><button type="submit" class="ac-chip-btn is-active" autofocus>เข้าใจแล้ว</button></form>
+  </dialog>
+
+  <script type="module">
+    import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=9';
+    import { initAtmosphericApp } from './js/app.js?v=12';
+    initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
+  </script>
+</body>
+
+</html>

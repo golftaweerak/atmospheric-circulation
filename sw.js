@@ -1,0 +1,108 @@
+const CACHE_PREFIX = 'atmospheric-circulation-';
+const CACHE_NAME = 'atmospheric-circulation-v12';
+
+const PRECACHE_URLS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './styles/main.css',
+  './assets/icon.svg',
+  './js/core/physics-radiation.js',
+  './js/core/climate-data.js',
+  './js/core/physics-wind.js',
+  './js/core/physics-circulation3d.js',
+  './js/core/physics-ocean-enso.js',
+  './js/core/scenarios.js',
+  './js/core/missions.js',
+  './js/render/canvas-labels.js',
+  './js/render/mode1-radiation.js',
+  './js/render/mode2-pressure-wind.js',
+  './js/render/mode3-circulation3d.js',
+  './js/render/mode4-ocean-enso.js',
+  './js/render/charts.js',
+  './js/app.js',
+  './share/aurora-shell.css',
+  './share/aurora-sidebar.js',
+  './share/sims-catalog.js',
+  './share/canvas-labels.js'
+];
+
+function isCacheable(res) {
+  return Boolean(res && res.status === 200 && (res.type === 'basic' || res.type === 'cors'));
+}
+
+function matchCurrentCache(req, opts) {
+  return caches.open(CACHE_NAME).then((cache) => cache.match(req, opts));
+}
+
+function isCodeAsset(pathname) {
+  return pathname.endsWith('/') || /\.(?:html|css|js|mjs|webmanifest)$/i.test(pathname);
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.all(
+        PRECACHE_URLS.map(async (u) => {
+          const req = isCodeAsset(u) ? new Request(u, { cache: 'no-cache' }) : u;
+          const res = await fetch(req);
+          if (!res.ok) throw new Error(`Failed to precache ${u}: ${res.status}`);
+          await cache.put(u, res);
+        })
+      );
+    })
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+          .map((oldKey) => caches.delete(oldKey))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (isCodeAsset(url.pathname)) {
+    event.respondWith(
+      fetch(req, { cache: 'no-cache' })
+        .then((res) => {
+          if (isCacheable(res)) {
+            const copy = res.clone();
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy)).catch(() => {})
+            );
+          }
+          return res;
+        })
+        .catch(() => matchCurrentCache(req, { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  event.respondWith(
+    matchCurrentCache(req, { ignoreSearch: true }).then((cached) => {
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (isCacheable(res)) {
+          const copy = res.clone();
+          event.waitUntil(
+            caches.open(CACHE_NAME).then((cache) => cache.put(url.pathname, copy)).catch(() => {})
+          );
+        }
+        return res;
+      });
+    })
+  );
+});
