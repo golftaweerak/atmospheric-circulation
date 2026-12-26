@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=13">
+  <link rel="stylesheet" href="./styles/main.css?v=18">
 </head>
 
 <body class="ac-stage-view">
@@ -317,6 +317,22 @@
               <div class="ac-field-head"><label for="slOmegaScale">อัตราการหมุนของโลก (Ω)</label><span class="ac-val" id="slOmegaScaleVal">1.0×</span></div>
               <input type="range" id="slOmegaScale" min="0" max="2.0" step="0.1" value="1.0">
             </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><span>ชั้นลมบนลูกโลก 3 มิติ</span></div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn" data-wind3d-preset="lower" aria-pressed="false">ลมชั้นล่าง</button>
+                <button type="button" class="ac-seg-btn" data-wind3d-preset="upper" aria-pressed="false">ลมชั้นบน</button>
+                <button type="button" class="ac-seg-btn is-active" data-wind3d-preset="both" aria-pressed="true">ทั้งสองชั้น</button>
+              </div>
+            </div>
+            <label class="ac-switch-row" for="chkSurfWinds3DParam">
+              <span>แสดงลมชั้นล่าง (ผิวพื้น)</span>
+              <input type="checkbox" id="chkSurfWinds3DParam" data-layer-sync="showSurfaceWinds3D" checked>
+            </label>
+            <label class="ac-switch-row" for="chkUpperWinds3DParam">
+              <span>แสดงลมชั้นบน &amp; กระแสลมกรด</span>
+              <input type="checkbox" id="chkUpperWinds3DParam" data-layer-sync="showUpperWinds3D" checked>
+            </label>
             <label class="ac-switch-row" for="chkRotatingEarth">
               <span>โลกหมุนรอบตัวเอง (3 เซลล์)</span>
               <input type="checkbox" id="chkRotatingEarth" checked>
@@ -350,12 +366,12 @@
             </div>
           </div>
 
-          <!-- 4A: Global Ocean Gyres & Ekman -->
+          <!-- 4A: Global Ocean Gyres (3D Orbit Globe / 2D Map) -->
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4A" hidden>
-            <h3 class="ac-card-title">กระแสน้ำโลก &amp; น้ำผุด–น้ำจม</h3>
+            <h3 class="ac-card-title">กระแสน้ำมหาสมุทรโลก</h3>
             <div class="ac-seg">
-              <button type="button" class="ac-seg-btn is-active" data-m4a-focus="gyres">กระแสน้ำโลก</button>
-              <button type="button" class="ac-seg-btn" data-m4a-focus="ekman">น้ำผุด–น้ำจม</button>
+              <button type="button" class="ac-seg-btn is-active" data-m4a-proj="globe3d" aria-pressed="true">ลูกโลก 3 มิติ</button>
+              <button type="button" class="ac-seg-btn" data-m4a-proj="map2d" aria-pressed="false">แผนที่ 2 มิติ</button>
             </div>
             <div class="ac-gyre-controls" id="acGyreControls">
               <div class="ac-field">
@@ -367,7 +383,17 @@
                 <input type="range" id="slGyreOmega" min="0" max="1.5" step="0.1" value="1.0">
               </div>
             </div>
-            <div class="ac-ekman-controls" id="acEkmanControls" hidden>
+            <label class="ac-switch-row" for="chkSpinOceanGlobe">
+              <span>หมุนลูกโลกอัตโนมัติ</span>
+              <input type="checkbox" id="chkSpinOceanGlobe" checked>
+            </label>
+            <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4A">รีเซ็ตมุมกล้อง 3 มิติ</button>
+          </div>
+
+          <!-- 4C: Coastal Ekman Transport (Upwelling / Downwelling 3D Diorama) -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4C" hidden>
+            <h3 class="ac-card-title">การขนส่งเอ็กแมน (น้ำผุด–น้ำจม)</h3>
+            <div class="ac-ekman-controls" id="acEkmanControls">
               <div class="ac-field">
                 <div class="ac-field-head"><label for="slEkmanLat">ละติจูดชายฝั่ง</label><span class="ac-val" id="slEkmanLatVal">15°S</span></div>
                 <input type="range" id="slEkmanLat" min="-45" max="45" step="5" value="-15">
@@ -385,6 +411,15 @@
                 <button type="button" class="ac-seg-btn" data-ekman-wind="180">ลมพัดลงใต้</button>
               </div>
             </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><span>มุมกล้อง 3 มิติ (ลากหมุน / ซูมได้)</span></div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-ekman-cam="iso">มุมเฉียง 3D</button>
+                <button type="button" class="ac-seg-btn" data-ekman-cam="top">มองด้านบน 45°–90°</button>
+                <button type="button" class="ac-seg-btn" data-ekman-cam="side">ตัดขวางข้าง</button>
+              </div>
+            </div>
+            <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4C">รีเซ็ตมุมกล้อง 3 มิติ</button>
           </div>
 
           <!-- 4B: Pacific ENSO -->
@@ -403,6 +438,15 @@
               <button type="button" class="ac-seg-btn is-active" data-oni-preset="0">ปกติ</button>
               <button type="button" class="ac-seg-btn" data-oni-preset="2.0">เอลนีโญ</button>
             </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><span>มุมกล้อง 3 มิติ (ลากหมุน / ซูมได้)</span></div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-enso-cam="iso">มุมเฉียง 3D</button>
+                <button type="button" class="ac-seg-btn" data-enso-cam="top">มองด้านบน SST</button>
+                <button type="button" class="ac-seg-btn" data-enso-cam="side">ตัดขวางเทอร์โมไคลน์</button>
+              </div>
+            </div>
+            <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4B">รีเซ็ตมุมกล้อง 3 มิติ</button>
             <p id="acEnsoSummary" class="ac-summary-note"></p>
           </div>
 
@@ -490,7 +534,7 @@
               <input type="checkbox" id="sbChkStormClouds" data-layer-sync="showStormClouds" checked>
             </label>
             <label class="ac-switch-row" for="sbChkSurfWinds3D" data-layer-mode="3A">
-              <span>ลมผิวพื้น (3 มิติ)</span>
+              <span>ลมชั้นล่าง (ผิวพื้น)</span>
               <input type="checkbox" id="sbChkSurfWinds3D" data-layer-sync="showSurfaceWinds3D" checked>
             </label>
             <label class="ac-switch-row" for="sbChkUpperWinds3D" data-layer-mode="3A">
@@ -670,7 +714,7 @@
       <input type="checkbox" id="popChkStormClouds" data-layer-sync="showStormClouds" checked>
     </label>
     <label class="ac-switch-row" for="popChkSurfWinds3D" data-layer-mode="3A">
-      <span>ลมผิวพื้น (3 มิติ)</span>
+      <span>ลมชั้นล่าง (ผิวพื้น)</span>
       <input type="checkbox" id="popChkSurfWinds3D" data-layer-sync="showSurfaceWinds3D" checked>
     </label>
     <label class="ac-switch-row" for="popChkUpperWinds3D" data-layer-mode="3A">
@@ -705,7 +749,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=13';
+    import { initAtmosphericApp } from './js/app.js?v=18';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

@@ -5,7 +5,7 @@
  * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
  */
 
-import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=13';
+import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=18';
 
 export const CELL_DEFINITIONS = [
   { id: 'hadley', nameTh: 'เซลล์แฮดลีย์', minAbsLat: 0, maxAbsLat: 30, windTh: 'ลมค้า (Trade Winds)' },
@@ -93,7 +93,7 @@ export function computeGlobalWindAtLat(latDeg, { rotating = true, omegaScale, mo
     const towardItcz = lat > itczLat ? -0.58 : 0.58;
     const isCrossSide = (lat >= 0 && lat < itczLat) || (lat <= 0 && lat > itczLat);
     if (isCrossSide) {
-      const blend = Math.tanh(Math.abs(lat) / 2.2);
+      const blend = Math.tanh(Math.abs(lat) / 2.8);
       surfaceZonal = (-0.82 * (1 - blend) + 0.45 * blend) * Math.min(1.15, corScale) * eqFade * subFade;
       beltNameTh = lat === 0
         ? 'ลมค้าข้ามเส้นศูนย์สูตร'

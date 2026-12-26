@@ -40,8 +40,16 @@ import {
   computeBeamExpandedLayout
 } from '../js/render/mode1-radiation.js';
 import { renderMode2PressureWind } from '../js/render/mode2-pressure-wind.js';
-import { renderMode3Circulation3D } from '../js/render/mode3-circulation3d.js';
-import { renderMode4OceanEnso } from '../js/render/mode4-ocean-enso.js';
+import { renderMode3Circulation3D, computeLimbCellAngles } from '../js/render/mode3-circulation3d.js';
+import { renderMode4OceanEnso, GYRE_LOOPS } from '../js/render/mode4-ocean-enso.js';
+import * as topojson from '../share/vendor/topojson-client.min.js';
+import * as d3Geo from '../share/vendor/d3-geo.min.js';
+import { geoBounds } from '../share/vendor/d3-geo.min.js';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../share/realworld/flow-streamlines.js';
+import { renderRealWorldGlobe, disposeGlobeEngine } from '../share/realworld/globe-engine.js';
+import { createGeoProjection } from '../share/realworld/cartography-engine.js';
+import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../share/realworld/cross-section-lighting.js';
+import { renderEkmanDiorama3D, renderEnsoDiorama3D, disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readText = (rel) => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
@@ -392,7 +400,7 @@ test('Round 2 UX: dynamic mechanism summary & contextual sub-view controls cover
     ['mode1', 'mode1SubView', '1A'], ['mode1', 'mode1SubView', '1B'], ['mode1', 'mode1SubView', '1C'],
     ['mode2', 'mode2SubView', '2A'], ['mode2', 'mode2SubView', '2B'],
     ['mode3', 'mode3SubView', '3A'], ['mode3', 'mode3SubView', '3B'],
-    ['mode4', 'mode4SubView', '4A'], ['mode4', 'mode4SubView', '4B']
+    ['mode4', 'mode4SubView', '4A'], ['mode4', 'mode4SubView', '4C'], ['mode4', 'mode4SubView', '4B']
   ];
   for (const [activeMode, key, sub] of pairs) {
     const st = { activeMode, [key]: sub, monthIndex: 6, oniIndex: 1.5, mode4AFocus: 'ekman' };
@@ -482,9 +490,11 @@ test('Headless renders of 1A/1B/1C/2A/2B/3A/3B/4A(gyres+ekman)/4B at 360x800 & 8
       ['3B-SW', (c) => renderMode3Circulation3D(c, vp.rect, { ...baseState, mode3SubView: '3B', monthIndex: 7 }, cam, 0.016, 0.5, { isDark: true })],
       ['3B-NE', (c) => renderMode3Circulation3D(c, vp.rect, { ...baseState, mode3SubView: '3B', monthIndex: 11 }, cam, 0.016, 0.5, { isDark: true })],
       ['4A-gyres', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4A', mode4AFocus: 'gyres' }, 0.016, 0.5, { isDark: true })],
+      ['4A-gyres-map2d', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4A', mode4AProjection: 'map2d' }, 0.016, 0.5, { isDark: true })],
       ['4A-gyres-noOmega', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4A', mode4AFocus: 'gyres', gyreOmegaScale: 0 }, 0.016, 0.5, { isDark: true })],
       ['4A-ekman', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4A', mode4AFocus: 'ekman' }, 0.016, 0.5, { isDark: true })],
-      ['4A-ekman-neutral', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4A', mode4AFocus: 'ekman', ekmanLatDeg: 0 }, 0.016, 0.5, { isDark: true })],
+      ['4C-ekman', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4C', mode4AFocus: 'ekman' }, 0.016, 0.5, { isDark: true })],
+      ['4A-ekman-neutral', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4C', ekmanLatDeg: 0 }, 0.016, 0.5, { isDark: true })],
       ['4B-lanina', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4B', oniIndex: -1.8 }, 0.016, 0.5, { isDark: true })],
       ['4B-elnino', (c) => renderMode4OceanEnso(c, vp.rect, { ...baseState, mode4SubView: '4B', oniIndex: 2.0 }, 0.016, 0.5, { isDark: true })]
     ];
@@ -519,15 +529,15 @@ test('Headless renders of 1A/1B/1C/2A/2B/3A/3B/4A(gyres+ekman)/4B at 360x800 & 8
   }
 });
 
-// --- Zero-Idle-GPU, Cache v13, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
-test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
+// --- Zero-Idle-GPU, Cache v18, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
+test('Zero-Idle-GPU, v18 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
   const html = readText('index.html');
   assert.ok(html.includes('data-sim-category="meteorology"'));
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=13'));
-  assert.ok(html.includes('./js/app.js?v=13'));
+  assert.ok(html.includes('./styles/main.css?v=18'));
+  assert.ok(html.includes('./js/app.js?v=18'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -550,6 +560,16 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
   }
   assert.equal(/<section id="panelCharts"[\s\S]*?<h1\b/.test(html), false, '#panelCharts must not contain an <h1>');
   assert.ok(html.includes('data-param-subview="1D"'));
+  assert.ok(html.includes('data-param-subview="4C"'));
+  assert.ok(html.includes('data-wind3d-preset="lower"'));
+  assert.ok(html.includes('data-wind3d-preset="upper"'));
+  assert.ok(html.includes('data-wind3d-preset="both"'));
+  assert.ok(html.includes('id="chkSurfWinds3DParam"'));
+  assert.ok(html.includes('id="chkUpperWinds3DParam"'));
+  assert.ok(html.includes('data-m4a-proj="globe3d"'));
+  assert.ok(html.includes('data-m4a-proj="map2d"'));
+  assert.ok(html.includes('data-ekman-cam="top"'));
+  assert.ok(html.includes('data-enso-cam="side"'));
   assert.ok(html.includes('id="acMissionHud"'));
   assert.ok(html.includes('id="sbChkStormClouds"'));
   assert.ok(html.includes('id="sbChkGlobeClouds3D"'));
@@ -597,16 +617,31 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v16'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v18'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
   assert.ok(sw.includes('./js/core/missions.js'));
   assert.ok(sw.includes('./js/render/mode3-circulation3d.js'));
   assert.ok(sw.includes('./js/render/mode4-ocean-enso.js'));
+  for (const rwAsset of [
+    'share/vendor/three.module.min.js',
+    'share/vendor/three.core.min.js',
+    'share/vendor/d3-geo.min.js',
+    'share/vendor/topojson-client.min.js',
+    'share/geo/world-110m.topo.json',
+    'share/geo/asia-thailand-50m.topo.json',
+    'share/realworld/cartography-engine.js',
+    'share/realworld/globe-engine.js',
+    'share/realworld/flow-streamlines.js',
+    'share/realworld/cross-section-lighting.js',
+    'share/realworld/ocean-diorama-engine.js'
+  ]) {
+    assert.ok(sw.includes(rwAsset), `sw.js must precache ${rwAsset}`);
+  }
   assert.ok(sw.includes("cache: 'no-cache'"));
 
-  // Confirm zero stale ?v=2..12 references remain anywhere in js/ (shared /share/ imports use ?v=10)
+  // Confirm zero stale ?v=2..16 references remain anywhere in js/ (shared /share/ imports use ?v=10)
   const staleRefs = [];
   const scanStale = (dir) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -617,7 +652,7 @@ test('Zero-Idle-GPU, v13 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '13') {
+          } else if (m[2] !== '18') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -798,6 +833,188 @@ test('v13: Mode 1A expandable beam-spreading inset (compact pill/card + 50:50 ex
   assert.equal(cleared.toggleBtn, null);
 });
 
+// --- v17 Aurora Real-World Engine v3 (Natural Earth TopoJSON, StreamlineField2D, Fallback & 3D Blocks) ---
+test('v17 Real-World Engine: TopoJSON decode, StreamlineField2D Float32Array RK2, WebGL fallback, and 3D cutaway blocks', () => {
+  const shareDir = fs.existsSync(path.join(ROOT_DIR, 'share', 'geo'))
+    ? path.join(ROOT_DIR, 'share')
+    : path.resolve(ROOT_DIR, '..', '..', 'share');
+
+  const worldTopo = JSON.parse(fs.readFileSync(path.join(shareDir, 'geo', 'world-110m.topo.json'), 'utf8'));
+  const asiaTopo = JSON.parse(fs.readFileSync(path.join(shareDir, 'geo', 'asia-thailand-50m.topo.json'), 'utf8'));
+  const emojiRe = /\p{Extended_Pictographic}/gu;
+  assert.equal(emojiRe.test(JSON.stringify(worldTopo)), false, 'world-110m.topo.json must have 0 emojis');
+  assert.equal(emojiRe.test(JSON.stringify(asiaTopo)), false, 'asia-thailand-50m.topo.json must have 0 emojis');
+
+  const worldFc = topojson.feature(worldTopo, worldTopo.objects.countries);
+  const asiaFc = topojson.feature(asiaTopo, asiaTopo.objects.countries);
+  assert.ok(worldFc.features.length >= 170, `Expected >=170 world countries, got ${worldFc.features.length}`);
+  const th = asiaFc.features.find((f) => String(f.id) === '764');
+  assert.ok(th, 'Thailand (ISO 764) must exist in asia-thailand-50m.topo.json');
+  const [[w, s], [e, n]] = geoBounds(th);
+  assert.ok(w > 96 && e < 107 && s > 4 && n < 22, `Unexpected Thailand bounds: ${JSON.stringify([[w, s], [e, n]])}`);
+
+  // Regression guard: asiaMercator fitExtent uses clockwise spherical box so Thailand sits near center at full zoom
+  const asiaProj = createGeoProjection('asiaMercator', { x: 0, y: 0, w: 600, h: 450 }, { bounds: [66, -10, 126, 40] });
+  const bkk = asiaProj.project(100.5, 13.75);
+  const nw = asiaProj.project(66, 40);
+  const se = asiaProj.project(126, -10);
+  assert.ok(bkk.valid && bkk.x > 250 && bkk.x < 400 && bkk.y > 180 && bkk.y < 320, `Thailand should project centered, got ${JSON.stringify(bkk)}`);
+  assert.ok((se.x - nw.x) > 400, `asiaMercator should fill viewport width, got span ${(se.x - nw.x).toFixed(1)}px`);
+
+  // StreamlineField2D: Float32Array allocation, RK2 advection without NaN, zero roundRect
+  const field = new StreamlineField2D(240, 5);
+  assert.ok(field.state instanceof Float32Array && field.trailX instanceof Float32Array && field.trailY instanceof Float32Array, 'StreamlineField2D must allocate Float32Array pools');
+  const rect = { x: 0, y: 0, w: 600, h: 360 };
+  const sCtx = makeMockCtx();
+  const sampleFn = (u) => ({ vx: 0.14, vy: Math.sin(u * Math.PI * 2) * 0.06, speed: 0.6 });
+  field.render(sCtx, rect, sampleFn, 0.016, { arrowStride: 24 });
+  assert.equal(sCtx.log.roundRects, 0);
+  assert.equal(sCtx.log.nanCoords, 0);
+
+  // WebGL globe engine degrades gracefully in Node (no DOM/WebGL)
+  const gCtx = makeMockCtx();
+  const res = renderRealWorldGlobe(gCtx, { cx: 200, cy: 200, radius: 120, yawDeg: 20, pitchDeg: 10 });
+  assert.equal(res.rendered, false);
+  disposeGlobeEngine();
+
+  // 3D lit cutaway blocks render cleanly with zero NaN and zero roundRect
+  const ekCtx = makeMockCtx();
+  drawCoastalUpwellingBlock3D(ekCtx, { x: 0, y: 64, w: 640, h: 420 },
+    computeEkmanTransport({ windDirDeg: 0, latDeg: -15, coastSide: 'east', windSpeedMs: 12 }),
+    0.5, { isDark: true, palette: getCleanLabelColors(true) }
+  );
+  assert.equal(ekCtx.log.roundRects, 0);
+  assert.equal(ekCtx.log.nanCoords, 0);
+
+  const enCtx = makeMockCtx();
+  const ensoState = computeENSOState(1.5);
+  drawPacificEnsoBlock3D(enCtx, { x: 0, y: 64, w: 640, h: 420 },
+    ensoState, computeWalkerGeometry(1.5), 0.5, 0.016, { isDark: false, palette: getCleanLabelColors(false) }
+  );
+  assert.equal(enCtx.log.roundRects, 0);
+  assert.equal(enCtx.log.nanCoords, 0);
+
+  // 3D Ocean Diorama Engine degrades gracefully in Node (no DOM/WebGL)
+  assert.equal(renderEkmanDiorama3D(makeMockCtx(), { x: 0, y: 0, w: 640, h: 400 }, computeEkmanTransport({ windDirDeg: 0, latDeg: -15, coastSide: 'east', windSpeedMs: 12 }), {}, 0.5).rendered, false);
+  assert.equal(renderEnsoDiorama3D(makeMockCtx(), { x: 0, y: 0, w: 640, h: 400 }, ensoState, computeWalkerGeometry(1.5), {}, 0.5).rendered, false);
+  disposeOceanDioramaEngine();
+
+  // Mode 3A wind layer presets (lower-only, upper-only, both, none) emit accurate legends and 0 roundRect
+  const desktop3A = { x: 0, y: 64, w: 960, h: 520 };
+  const cam3A = { yawDeg: 100, pitchDeg: 14, zoom: 1.0 };
+  for (const [name, showSurf, showUpper, expectSub] of [
+    ['lower', true, false, 'ปิดลมชั้นบน'],
+    ['upper', false, true, 'ปิดลมชั้นล่าง'],
+    ['both', true, true, 'ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน'],
+    ['none', false, false, 'ละติจูดม้า']
+  ]) {
+    const c3 = makeMockCtx();
+    renderMode3Circulation3D(c3, desktop3A, {
+      mode3SubView: '3A', rotatingEarth: true, omegaScale: 1.0, monthIndex: 5, axialTiltDeg: 23.5,
+      layers: { showSecondaryLabels: true, showSurfaceWinds3D: showSurf, showUpperWinds3D: showUpper, showAtmShell3D: true, showGlobeClouds3D: true }
+    }, cam3A, 0.016, 0.5, { isDark: true });
+    assert.equal(c3.log.roundRects, 0, `3A-${name} must emit 0 roundRect`);
+    assert.equal(c3.log.nanCoords, 0, `3A-${name} must emit 0 NaN coords`);
+    assert.ok(c3.log.fillTexts.some((t) => t.includes(expectSub)), `3A-${name} legend should include "${expectSub}"`);
+  }
+
+  // Regression guard: drawSphericalFlowStreamlines across ITCZ (14.2°N) & Equator must have ZERO sharp zigzags / U-turns
+  const testLats = [];
+  for (let lat = -10; lat <= 25; lat += 0.75) {
+    testLats.push(lat);
+  }
+  const buf = new Float32Array(testLats.length * 3);
+  testLats.forEach((lat, i) => {
+    buf[i * 3] = lat;
+    buf[i * 3 + 1] = -30 + (i % 5) * 8;
+    buf[i * 3 + 2] = 0.5;
+  });
+  const polylines = [];
+  let curPoly = null;
+  const zCtx = {
+    ...makeMockCtx(),
+    beginPath() { curPoly = []; },
+    moveTo(x, y) { if (curPoly) curPoly.push([x, y]); },
+    lineTo(x, y) { if (curPoly) curPoly.push([x, y]); },
+    stroke() { if (curPoly && curPoly.length >= 2) polylines.push(curPoly); curPoly = null; }
+  };
+  const projSphere = (lat, lon) => {
+    const la = (lat * Math.PI) / 180;
+    const lo = ((lon + 20) * Math.PI) / 180;
+    return {
+      sx: 300 + Math.cos(la) * Math.sin(lo) * 180,
+      sy: 300 - Math.sin(la) * 180,
+      z: Math.cos(la) * Math.cos(lo),
+      visible: Math.cos(la) * Math.cos(lo) > 0
+    };
+  };
+  drawSphericalFlowStreamlines(
+    zCtx,
+    testLats.length,
+    buf,
+    (lat) => {
+      const w = computeGlobalWindAtLat(lat, { rotating: true, omegaScale: 1.0, monthIndex: 5, axialTiltDeg: 23.5 });
+      return { u: w.surfaceZonal, v: w.surfaceMeridional };
+    },
+    projSphere,
+    1.012,
+    0,
+    { segments: 8, stepDeg: 1.75, minMag: 0.18 }
+  );
+  assert.ok(polylines.length > 12, `Expected >12 smooth ITCZ/equatorial streamlines, got ${polylines.length}`);
+  for (let p = 0; p < polylines.length; p += 1) {
+    const pts = polylines[p];
+    for (let k = 1; k < pts.length - 1; k += 1) {
+      const ax = pts[k][0] - pts[k - 1][0];
+      const ay = pts[k][1] - pts[k - 1][1];
+      const bx = pts[k + 1][0] - pts[k][0];
+      const by = pts[k + 1][1] - pts[k][1];
+      const la = Math.hypot(ax, ay);
+      const lb = Math.hypot(bx, by);
+      if (la < 0.2 || lb < 0.2) continue;
+      const dot = (ax * bx + ay * by) / (la * lb);
+      assert.ok(dot >= 0.40, `Sharp zigzag detected in polyline ${p} seg ${k}: dot=${dot.toFixed(3)}`);
+    }
+  }
+
+  // Regression guard: ALL 6 rotating cells (and 2 non-rotating) stay continuous, monotonic & >= 10° across pitch -65..+65°
+  const bRot = getCellBoundaries(1.0, computeITCZLatitude(5, 23.5));
+  const bNon = getCellBoundaries(0, 0);
+  for (const pitch of [-65, -45, -25, 0, 14, 25, 45, 65]) {
+    const rCells = computeLimbCellAngles(bRot, pitch);
+    assert.equal(rCells.length, 6, `All 6 rotating cells must render at pitch ${pitch}°`);
+    assert.equal(rCells[0].thetaLo, -90);
+    assert.equal(rCells[5].thetaHi, 90);
+    for (let i = 0; i < rCells.length; i += 1) {
+      assert.ok(rCells[i].thetaHi - rCells[i].thetaLo >= 10, `Cell ${i} squished at pitch ${pitch}°`);
+      if (i > 0) assert.equal(rCells[i].thetaLo, rCells[i - 1].thetaHi, `Gap between cell ${i - 1} and ${i}`);
+    }
+    const nCells = computeLimbCellAngles(bNon, pitch);
+    assert.equal(nCells.length, 2, `Both non-rotating cells must render at pitch ${pitch}°`);
+    assert.equal(nCells[0].thetaLo, -90);
+    assert.equal(nCells[1].thetaHi, 90);
+  }
+  const atZero = computeLimbCellAngles(bRot, 0);
+  assert.ok(Math.abs(atZero[1].thetaHi - (-30)) < 0.01);
+  assert.ok(Math.abs(atZero[4].thetaLo - 30) < 0.01);
+  assert.ok(Math.abs(atZero[5].thetaLo - 60) < 0.01);
+
+  // Verify shader supports physically accurate subsidence clearing in Mode 3A
+  const globeSrc = fs.readFileSync(path.join(shareDir, 'realworld', 'globe-engine.js'), 'utf8');
+  assert.ok(globeSrc.includes('uConvectiveMode') && globeSrc.includes('subClear') && globeSrc.includes('poleClear'));
+
+  // Extreme pitch headless renders emit 0 roundRect and 0 NaN
+  for (const pitch of [-45, 0, 25, 55]) {
+    const pc = makeMockCtx();
+    renderMode3Circulation3D(pc, desktop3A, {
+      mode3SubView: '3A', rotatingEarth: true, omegaScale: 1.0, monthIndex: 5, axialTiltDeg: 23.5,
+      layers: { showSecondaryLabels: true, showSurfaceWinds3D: true, showUpperWinds3D: true, showAtmShell3D: true, showGlobeClouds3D: true }
+    }, { yawDeg: 100, pitchDeg: pitch, zoom: 1.0 }, 0.016, 0.5, { isDark: true });
+    assert.equal(pc.log.roundRects, 0);
+    assert.equal(pc.log.nanCoords, 0);
+  }
+});
+
 test('share v10: hybrid lab-switch transition loader (@view-transition, progress bar, delayed overlay, bfcache)', () => {
   const shareDir = fs.existsSync(path.join(ROOT_DIR, 'share', 'aurora-shell.css'))
     ? path.join(ROOT_DIR, 'share')
@@ -810,4 +1027,73 @@ test('share v10: hybrid lab-switch transition loader (@view-transition, progress
   assert.ok(sidebarJs.includes('export function initLabTransitionLoader()'));
   assert.ok(sidebarJs.includes("window.addEventListener('pageshow'"));
   assert.equal(/\p{Extended_Pictographic}/gu.test(sidebarJs), false, 'aurora-sidebar.js must have zero emoji');
+});
+
+test('v18 ZERO PRIMITIVE TOYS, 2048x1024 Earth textures, WebGL2 oceanGyres & zero land-piercing gyres', () => {
+  const shareDir = fs.existsSync(path.join(ROOT_DIR, 'share', 'realworld', 'ocean-diorama-engine.js'))
+    ? path.join(ROOT_DIR, 'share')
+    : path.resolve(ROOT_DIR, '..', '..', 'share');
+
+  // 1) ZERO PRIMITIVE TOYS guard in ocean-diorama-engine.js (strip comments before checking code tokens)
+  const dioRaw = fs.readFileSync(path.join(shareDir, 'realworld', 'ocean-diorama-engine.js'), 'utf8');
+  const dioSrc = dioRaw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.equal(dioSrc.includes('ConeGeometry'), false, 'ocean-diorama-engine.js must NOT use ConeGeometry mountains/cones');
+  assert.equal(dioSrc.includes('createTree3D'), false, 'ocean-diorama-engine.js must NOT use lollipop createTree3D');
+  assert.equal(dioSrc.includes('createAnvilCloud3D'), false, 'ocean-diorama-engine.js must NOT use opaque sphere createAnvilCloud3D');
+  for (const tok of ['fbm2D', 'ridgeFbm2D', 'THREE.Sprite', 'THREE.CatmullRomCurve3', 'getRainVeilTexture', 'getWaterRippleTexture']) {
+    assert.ok(dioSrc.includes(tok), `ocean-diorama-engine.js must include ${tok}`);
+  }
+
+  // 2) 2048x1024 Earth textures & WebGL2 oceanGyresGroup guard in globe-engine.js
+  const globeSrc = fs.readFileSync(path.join(shareDir, 'realworld', 'globe-engine.js'), 'utf8');
+  assert.ok(globeSrc.includes('bakePhysicalEarthTextures(2048, 1024)'), 'globe-engine.js must bake 2048x1024 textures');
+  assert.ok(globeSrc.includes('oceanGyresGroup') && globeSrc.includes('CatmullRomCurve3') && globeSrc.includes('const pCount = 1200;'));
+
+  // 3) ZERO continent-piercing GYRE_LOOPS guard (real Natural Earth world-110m check!)
+  const worldTopo = JSON.parse(fs.readFileSync(path.join(shareDir, 'geo', 'world-110m.topo.json'), 'utf8'));
+  const worldLand = topojson.feature(worldTopo, worldTopo.objects.land);
+  const shortestDLon = (a, b) => {
+    let d = b - a;
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    return d;
+  };
+  const wrapLon = (lon) => {
+    let l = lon;
+    while (l > 180) l -= 360;
+    while (l < -180) l += 360;
+    return l;
+  };
+  assert.equal(GYRE_LOOPS.length, 5);
+  for (const g of GYRE_LOOPS) {
+    assert.ok(g.pts.length >= 12, `Gyre ${g.name} must have >= 12 coastal-following control points`);
+    const n = g.pts.length;
+    for (let i = 0; i < n; i += 1) {
+      const prev = g.pts[(i - 1 + n) % n];
+      const curr = g.pts[i];
+      const next = g.pts[(i + 1) % n];
+      assert.equal(d3Geo.geoContains(worldLand, curr), false, `Gyre ${g.name}[${i}] hits land: ${curr}`);
+      const dLon = shortestDLon(curr[0], next[0]);
+      const dLat = next[1] - curr[1];
+      for (let s = 1; s < 12; s += 1) {
+        const f = s / 12;
+        const mp = [wrapLon(curr[0] + dLon * f), curr[1] + dLat * f];
+        assert.equal(d3Geo.geoContains(worldLand, mp), false, `Gyre ${g.name} seg ${i} hits land at ${mp}`);
+      }
+      const dPrev = shortestDLon(curr[0], prev[0]);
+      const m0Lon = curr[0] + dPrev * 0.5;
+      const m0Lat = (prev[1] + curr[1]) * 0.5;
+      const m1Lon = curr[0] + dLon * 0.5;
+      const m1Lat = (curr[1] + next[1]) * 0.5;
+      for (let s = 0; s <= 10; s += 1) {
+        const u = s / 10;
+        const omt = 1 - u;
+        const qp = [
+          wrapLon(omt * omt * m0Lon + 2 * omt * u * curr[0] + u * u * m1Lon),
+          omt * omt * m0Lat + 2 * omt * u * curr[1] + u * u * m1Lat
+        ];
+        assert.equal(d3Geo.geoContains(worldLand, qp), false, `Gyre ${g.name} quad ${i} hits land at ${qp}`);
+      }
+    }
+  }
 });

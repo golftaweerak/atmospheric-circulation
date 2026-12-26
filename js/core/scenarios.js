@@ -12,10 +12,10 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=13';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=13';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=13';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=13';
+} from './physics-radiation.js?v=18';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=18';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=18';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=18';
 
 export function getActiveParamSubview(state = {}) {
   const mode = state.activeMode || 'mode1';
@@ -200,19 +200,20 @@ export function computeDynamicMechanismSummary(state = {}) {
     };
   }
 
+  if (sub === '4C' || (sub === '4A' && state.mode4AFocus === 'ekman')) {
+    const ek = computeEkmanTransport({
+      windDirDeg: state.ekmanWindDirDeg ?? 0,
+      latDeg: state.ekmanLatDeg ?? -15,
+      coastSide: 'east',
+      windSpeedMs: state.ekmanWindSpeedMs ?? 10
+    });
+    return {
+      titleTh: `เอ็กแมน: ${ek.regime === 'upwelling' ? 'น้ำผุด' : (ek.regime === 'downwelling' ? 'น้ำจม' : (Math.abs(ek.latDeg) < 2 ? 'เส้นศูนย์สูตร 0°' : 'ขนานฝั่ง'))} (ลม ${ek.windSpeedMs} m/s)`,
+      bodyTh: ek.labelTh
+    };
+  }
+
   if (sub === '4A') {
-    if (state.mode4AFocus === 'ekman') {
-      const ek = computeEkmanTransport({
-        windDirDeg: state.ekmanWindDirDeg ?? 0,
-        latDeg: state.ekmanLatDeg ?? -15,
-        coastSide: 'east',
-        windSpeedMs: state.ekmanWindSpeedMs ?? 10
-      });
-      return {
-        titleTh: `เอ็กแมน: ${ek.regime === 'upwelling' ? 'น้ำผุด' : (ek.regime === 'downwelling' ? 'น้ำจม' : (Math.abs(ek.latDeg) < 2 ? 'เส้นศูนย์สูตร 0°' : 'ขนานฝั่ง'))} (ลม ${ek.windSpeedMs} m/s)`,
-        bodyTh: ek.labelTh
-      };
-    }
     const om = Number(state.gyreOmegaScale ?? 1.0);
     return {
       titleTh: `วงจรกระแสน้ำไจร์โลก (ลม ${state.gyreWindPct ?? 100}% • Ω = ${om.toFixed(1)}×)`,
@@ -339,11 +340,11 @@ export const DISCOVERY_SCENARIOS = [
   {
     id: 'peru-upwelling',
     mode: 'mode4',
-    subView: '4A',
+    subView: '4C',
     titleTh: 'น้ำผุดชายฝั่งเปรู (Upwelling)',
     subtitleTh: 'การขนส่งเอ็กแมนพัดน้ำผิวหน้าออกห่างฝั่ง',
     mechanismTh: 'ลมค้าพัดขนานฝั่งเปรูไปทางเหนือ แรงคอริออลิสซีกใต้เบี่ยงน้ำไปทางซ้ายออกนอกฝั่ง น้ำเย็นที่มีสารอาหารจึงผุดขึ้นเกิดฝูงปลาชุกชุม',
-    statePatch: { mode4AFocus: 'ekman', ekmanLatDeg: -15, ekmanWindDirDeg: 0 }
+    statePatch: { mode4SubView: '4C', mode4AFocus: 'ekman', ekmanLatDeg: -15, ekmanWindDirDeg: 0 }
   },
   {
     id: 'el-nino-strong',

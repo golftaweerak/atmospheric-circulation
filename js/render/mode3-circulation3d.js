@@ -22,9 +22,14 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=13';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=13';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=13';
+} from '../core/physics-circulation3d.js?v=18';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=18';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=18';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
+import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=10';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
+
+const monsoonFlowField = new StreamlineField2D(1600, 5);
 
 const DEG2RAD = Math.PI / 180;
 
@@ -84,15 +89,15 @@ export const GLOBE_CONTINENTS = [
 ];
 
 // Pre-allocated Float32Array buffers (zero per-frame allocations!)
-const GLOBE_WIND_COUNT = 128;
+const GLOBE_WIND_COUNT = 150;
 const globeWindBuf = new Float32Array(GLOBE_WIND_COUNT * 3); // [lat, lon, life]
 for (let i = 0; i < GLOBE_WIND_COUNT; i += 1) {
-  globeWindBuf[i * 3] = -82 + ((i * 19.73) % 164);
+  globeWindBuf[i * 3] = -80 + ((i * 19.73) % 160);
   globeWindBuf[i * 3 + 1] = -180 + ((i * 47.29) % 360);
   globeWindBuf[i * 3 + 2] = (i * 0.371) % 1;
 }
 
-const UPPER_WIND_COUNT = 84;
+const UPPER_WIND_COUNT = 110;
 const upperWindBuf = new Float32Array(UPPER_WIND_COUNT * 3); // [lat, lon, life]
 for (let i = 0; i < UPPER_WIND_COUNT; i += 1) {
   upperWindBuf[i * 3] = -78 + ((i * 23.17) % 156);
@@ -139,71 +144,137 @@ function getCellSpecs3D(bounds, isDark) {
   ];
 }
 
-// True 3D pitched meridional circulation ribbons along lon = yaw ± 86° (tracks pitchDeg & live ITCZ!)
-function drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, pass, labelQueue, timeSec) {
+/**
+ * Pure geometry helper mapping circulation cell boundaries onto continuous outer-limb
+ * silhouette angles theta in [-90, +90] deg so ALL 6 rotating cells (or 2 non-rotating cells)
+ * remain intact, monotonic, and visible at EVERY camera pitch (-65..+65 deg).
+ */
+export function computeLimbCellAngles(bounds, pitchDeg = 14) {
+  const cells = getCellSpecs3D(bounds, true);
+  const pitchRad = clamp(Number(pitchDeg) || 0, -65, 65) * DEG2RAD;
+  const cosP = Math.max(0.28, Math.cos(pitchRad));
+  const rawLats = bounds.rotating
+    ? [-90, -bounds.latPolar, -bounds.latHadley, clamp(bounds.itczLat, -bounds.latHadley * 0.65, bounds.latHadley * 0.65), bounds.latHadley, bounds.latPolar, 90]
+    : [-90, bounds.itczLat, 90];
+
+  const thetas = rawLats.map((phi, i) => {
+    if (i === 0) return -90;
+    if (i === rawLats.length - 1) return 90;
+    const s = clamp(Math.sin(phi * DEG2RAD) / cosP, -1, 1);
+    return Math.asin(s) / DEG2RAD;
+  });
+
+  // Two-pass monotonic relaxation guaranteeing every cell keeps >= minSpanDeg without dropping
+  const minSpan = bounds.rotating ? 11 : 24;
+  for (let i = 1; i < thetas.length - 1; i += 1) {
+    if (thetas[i] < thetas[i - 1] + minSpan) thetas[i] = thetas[i - 1] + minSpan;
+  }
+  for (let i = thetas.length - 2; i >= 1; i -= 1) {
+    if (thetas[i] > thetas[i + 1] - minSpan) thetas[i] = thetas[i + 1] - minSpan;
+  }
+
+  return cells.map((c, i) => ({
+    ...c,
+    thetaLo: thetas[i],
+    thetaHi: thetas[i + 1],
+    isNorthCell: (c.lo + c.hi) * 0.5 >= 0
+  }));
+}
+
+// Procedural frameless multi-lobe cumulus puff (zero roundRect!) perched over rising air (L)
+function drawLimbCumulusPuff(ctx, x, y, radAngle, scale, isDark) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(radAngle);
+  const w = 13.5 * scale;
+  const h = 7.8 * scale;
+  ctx.fillStyle = isDark ? 'rgba(148, 163, 184, 0.85)' : 'rgba(148, 163, 184, 0.90)';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.58, 0);
+  ctx.quadraticCurveTo(0, h * 0.16, w * 0.58, 0);
+  ctx.quadraticCurveTo(0, -h * 0.14, -w * 0.58, 0);
+  ctx.fill();
+  const cg = ctx.createLinearGradient(0, -h * 0.95, 0, h * 0.15);
+  cg.addColorStop(0, isDark ? 'rgba(248, 250, 252, 0.95)' : 'rgba(255, 255, 255, 0.98)');
+  cg.addColorStop(1, isDark ? 'rgba(203, 213, 225, 0.90)' : 'rgba(226, 232, 240, 0.94)');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.58, 0);
+  ctx.bezierCurveTo(-w * 0.62, -h * 0.52, -w * 0.28, -h * 0.68, -w * 0.20, -h * 0.48);
+  ctx.bezierCurveTo(-w * 0.16, -h * 1.05, w * 0.18, -h * 1.08, w * 0.22, -h * 0.48);
+  ctx.bezierCurveTo(w * 0.34, -h * 0.66, w * 0.64, -h * 0.50, w * 0.58, 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// Unbreakable full-rim 3-cell meridional arches + realistic rising (L) / sinking (H) convection columns
+function drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, pass, labelQueue, timeSec, opts = {}) {
+  if (pass === 'back') return { itczTheta: 0 };
   const pal = getCleanLabelColors(isDark);
-  const cells = getCellSpecs3D(bounds, isDark);
+  const rawSpecs = getCellSpecs3D(bounds, isDark);
+  const cells = computeLimbCellAngles(bounds, pitch).map((c, idx) => ({
+    ...c,
+    col: rawSpecs[idx].col,
+    fill: rawSpecs[idx].fill
+  }));
+  const showClouds = opts.showClouds !== false;
+  const showSec = Boolean(opts.showSec);
   const flowPhase = (timeSec * 0.24) % 1;
   const rIn = R + 2;
   const rOut = rAtm;
+  const labelNorth = pitch >= -10;
+
+  const limbPt = (side, thetaDeg, r) => {
+    const t = thetaDeg * DEG2RAD;
+    return { sx: cx + side * Math.cos(t) * r, sy: cy - Math.sin(t) * r };
+  };
 
   for (const side of [-1, 1]) {
-    const lonPlane = yaw + side * 86;
+    // 1) Continuous cell ribbons around ENTIRE outer limb (-90°..+90°, zero clipping!)
     for (const c of cells) {
-      const midP = projectLatLon3D((c.lo + c.hi) * 0.5, lonPlane, yaw, pitch, cx, cy, rOut);
-      const isFront = midP.z >= -0.05;
-      if ((pass === 'back' && isFront) || (pass === 'front' && !isFront)) continue;
-
       ctx.save();
-      ctx.globalAlpha = pass === 'back' ? 0.34 : 0.92;
+      ctx.globalAlpha = 0.88;
       ctx.fillStyle = c.fill;
       ctx.strokeStyle = c.col;
-      ctx.lineWidth = pass === 'back' ? 1.0 : 1.55;
+      ctx.lineWidth = 1.45;
+      ctx.lineJoin = 'round';
       ctx.beginPath();
-      const steps = 10;
+      const steps = 12;
       for (let s = 0; s <= steps; s += 1) {
-        const lat = c.lo + (s / steps) * (c.hi - c.lo);
-        const p = projectLatLon3D(lat, lonPlane, yaw, pitch, cx, cy, rIn);
+        const th = c.thetaLo + (s / steps) * (c.thetaHi - c.thetaLo);
+        const p = limbPt(side, th, rIn);
         if (s === 0) ctx.moveTo(p.sx, p.sy); else ctx.lineTo(p.sx, p.sy);
       }
       for (let s = steps; s >= 0; s -= 1) {
-        const lat = c.lo + (s / steps) * (c.hi - c.lo);
-        const p = projectLatLon3D(lat, lonPlane, yaw, pitch, cx, cy, rOut);
+        const th = c.thetaLo + (s / steps) * (c.thetaHi - c.thetaLo);
+        const p = limbPt(side, th, rOut);
         ctx.lineTo(p.sx, p.sy);
       }
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      if (pass === 'front') {
-        const span = c.hi - c.lo;
-        const dir = c.riseAtLo ? 1 : -1;
-        const latOut = c.lo + span * (0.22 + 0.56 * (dir > 0 ? flowPhase : (1 - flowPhase)));
-        const pOA = projectLatLon3D(latOut - dir * 3.5, lonPlane, yaw, pitch, cx, cy, rOut);
-        const pOB = projectLatLon3D(latOut + dir * 3.5, lonPlane, yaw, pitch, cx, cy, rOut);
-        drawArrow2D(ctx, pOA.sx, pOA.sy, pOB.sx, pOB.sy, c.col, 1.7, null, 6);
-
-        const latIn = c.lo + span * (0.22 + 0.56 * (dir > 0 ? (1 - flowPhase) : flowPhase));
-        const pIA = projectLatLon3D(latIn + dir * 3.2, lonPlane, yaw, pitch, cx, cy, rIn + 2);
-        const pIB = projectLatLon3D(latIn - dir * 3.2, lonPlane, yaw, pitch, cx, cy, rIn + 2);
-        drawArrow2D(ctx, pIA.sx, pIA.sy, pIB.sx, pIB.sy, c.col, 1.3, null, 5);
-
-        const drawVert = (latB, rising) => {
-          const pBase = projectLatLon3D(latB, lonPlane, yaw, pitch, cx, cy, rIn + 1);
-          const pTop = projectLatLon3D(latB, lonPlane, yaw, pitch, cx, cy, rOut - 1);
-          const colV = rising ? pal.lowL : pal.highH;
-          if (rising) drawArrow2D(ctx, pBase.sx, pBase.sy, pTop.sx, pTop.sy, colV, 1.9, null, 5.8);
-          else drawArrow2D(ctx, pTop.sx, pTop.sy, pBase.sx, pBase.sy, colV, 1.9, null, 5.8);
-        };
-        if (bounds.rotating) {
-          drawVert(c.lo, c.riseAtLo);
-          drawVert(c.hi, !c.riseAtLo);
-        }
+      // Animated horizontal upper-branch & lower-branch flow arrows
+      const span = c.thetaHi - c.thetaLo;
+      const dir = c.riseAtLo ? 1 : -1;
+      const thOut = c.thetaLo + span * (0.24 + 0.52 * (dir > 0 ? flowPhase : (1 - flowPhase)));
+      const pOA = limbPt(side, clamp(thOut - dir * 3.0, c.thetaLo + 1.5, c.thetaHi - 1.5), rOut);
+      const pOB = limbPt(side, clamp(thOut + dir * 3.0, c.thetaLo + 1.5, c.thetaHi - 1.5), rOut);
+      if (Math.hypot(pOB.sx - pOA.sx, pOB.sy - pOA.sy) > 2.2) {
+        drawArrow2D(ctx, pOA.sx, pOA.sy, pOB.sx, pOB.sy, c.col, 1.7, null, 5.6);
+      }
+      const thIn = c.thetaLo + span * (0.24 + 0.52 * (dir > 0 ? (1 - flowPhase) : flowPhase));
+      const pIA = limbPt(side, clamp(thIn + dir * 2.8, c.thetaLo + 1.5, c.thetaHi - 1.5), rIn + 2);
+      const pIB = limbPt(side, clamp(thIn - dir * 2.8, c.thetaLo + 1.5, c.thetaHi - 1.5), rIn + 2);
+      if (Math.hypot(pIB.sx - pIA.sx, pIB.sy - pIA.sy) > 2.2) {
+        drawArrow2D(ctx, pIA.sx, pIA.sy, pIB.sx, pIB.sy, c.col, 1.25, null, 4.8);
       }
       ctx.restore();
 
-      if (pass === 'front' && side === 1 && (c.lo + c.hi) * 0.5 > 0 && labelQueue) {
-        const pLbl = projectLatLon3D((c.lo + c.hi) * 0.5, lonPlane, yaw, pitch, cx, cy, rOut + 14);
+      if (side === 1 && labelQueue && (labelNorth ? c.isNorthCell : !c.isNorthCell)) {
+        const midTh = (c.thetaLo + c.thetaHi) * 0.5;
+        const pLbl = limbPt(1, midTh, rOut + 15);
         labelQueue.push({
           sx: pLbl.sx,
           sy: pLbl.sy,
@@ -212,22 +283,73 @@ function drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark,
         });
       }
     }
-    if (pass === 'front' && !bounds.rotating) {
-      const drawVertNR = (latB, rising) => {
-        const pBase = projectLatLon3D(latB, lonPlane, yaw, pitch, cx, cy, rIn + 1);
-        const pTop = projectLatLon3D(latB, lonPlane, yaw, pitch, cx, cy, rOut - 1);
-        const colV = rising ? pal.lowL : pal.highH;
-        if (rising) drawArrow2D(ctx, pBase.sx, pBase.sy, pTop.sx, pTop.sy, colV, 1.9, null, 5.8);
-        else drawArrow2D(ctx, pTop.sx, pTop.sy, pBase.sx, pBase.sy, colV, 1.9, null, 5.8);
-      };
+
+    // 2) Realistic diverging rising (L) & converging sinking (H) convection columns
+    const boundaries = [];
+    for (let i = 0; i < cells.length; i += 1) {
+      boundaries.push({ theta: cells[i].thetaLo, rising: cells[i].riseAtLo, isPole: i === 0 });
+    }
+    const lastCell = cells[cells.length - 1];
+    boundaries.push({ theta: lastCell.thetaHi, rising: !lastCell.riseAtLo, isPole: true });
+
+    for (let b = 0; b < boundaries.length; b += 1) {
+      const bd = boundaries[b];
+      if (bd.isPole && side === -1) continue;
+      const pBase = limbPt(side, bd.theta, rIn + 1);
+      const pTop = limbPt(side, bd.theta, rOut - 1);
+      const colV = bd.rising ? pal.lowL : pal.highH;
+      const isItcz = bounds.rotating ? (b === 3) : (b === 1);
+
       ctx.save();
-      ctx.globalAlpha = 0.92;
-      drawVertNR(bounds.itczLat, true);
-      drawVertNR(89, false);
-      drawVertNR(-89, false);
+      ctx.globalAlpha = 0.96;
+      if (bd.rising) {
+        drawArrow2D(ctx, pBase.sx, pBase.sy, pTop.sx, pTop.sy, colV, isItcz ? 2.3 : 1.9, null, 6.0);
+        if (!bd.isPole) {
+          const eHi = limbPt(side, Math.min(88, bd.theta + 4.5), rOut);
+          const eLo = limbPt(side, Math.max(-88, bd.theta - 4.5), rOut);
+          const eMid = limbPt(side, bd.theta, rOut - 5);
+          ctx.strokeStyle = colV;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(eMid.sx, eMid.sy); ctx.quadraticCurveTo(pTop.sx, pTop.sy, eHi.sx, eHi.sy);
+          ctx.moveTo(eMid.sx, eMid.sy); ctx.quadraticCurveTo(pTop.sx, pTop.sy, eLo.sx, eLo.sy);
+          ctx.stroke();
+        }
+        if (showClouds) {
+          const pCloud = limbPt(side, bd.theta, rOut + 1.5);
+          const outAng = Math.atan2(pCloud.sy - cy, pCloud.sx - cx) + Math.PI * 0.5;
+          drawLimbCumulusPuff(ctx, pCloud.sx, pCloud.sy, outAng, isItcz ? 1.0 : 0.72, isDark);
+        }
+      } else {
+        drawArrow2D(ctx, pTop.sx, pTop.sy, pBase.sx, pBase.sy, colV, 1.9, null, 5.8);
+        if (!bd.isPole) {
+          const sHi = limbPt(side, Math.min(88, bd.theta + 4.5), rIn + 1.5);
+          const sLo = limbPt(side, Math.max(-88, bd.theta - 4.5), rIn + 1.5);
+          const sMid = limbPt(side, bd.theta, rIn + 6);
+          ctx.strokeStyle = colV;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sMid.sx, sMid.sy); ctx.quadraticCurveTo(pBase.sx, pBase.sy, sHi.sx, sHi.sy);
+          ctx.moveTo(sMid.sx, sMid.sy); ctx.quadraticCurveTo(pBase.sx, pBase.sy, sLo.sx, sLo.sy);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
+
+      if (side === -1 && !bd.isPole && !isItcz && labelQueue && showSec) {
+        const pM = limbPt(-1, bd.theta, rOut + (bd.rising ? 15 : 11));
+        labelQueue.push({
+          sx: pM.sx,
+          sy: pM.sy,
+          text: bd.rising ? 'L' : 'H',
+          opts: { color: colV, fontSize: 9.8, weight: '700', family: 'Kanit, sans-serif', align: 'right', priority: 2 }
+        });
+      }
     }
   }
+
+  const itczCellIdx = bounds.rotating ? 3 : 1;
+  return { itczTheta: cells[itczCellIdx].thetaLo };
 }
 
 function drawJetStreams3D(ctx, cx, cy, rAtm, yaw, pitch, bounds, timeSec, isDark, pass) {
@@ -335,7 +457,141 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   const cy = rect.y + rect.h * 0.50;
   const dt = clamp(dtSec || 0, 0, 0.05);
 
-  // === PASS 1: Back-Hemisphere Twilight Glow, Meridional Ribbons & Jets ===
+  // === Aurora Real-World Engine v3: WebGL2 Natural Earth 3D Globe + Spherical Streamlines ===
+  const rw3A = renderRealWorldGlobe(ctx, rect, {
+    cx,
+    cy,
+    radiusPx: R,
+    yawDeg: yaw,
+    pitchDeg: pitch,
+    signedTiltDeg: 0,
+    axialTiltDeg: tiltDeg,
+    sunDir: [0.68, 0.36, 0.64],
+    ambient: isDark ? 0.34 : 0.48,
+    beltMode: 3,
+    beltAlpha: 0.36,
+    itczLatDeg: itczLat,
+    latHadleyDeg: bounds.latHadley,
+    latPolarDeg: bounds.latPolar,
+    rotating: bounds.rotating,
+    showClouds,
+    convectiveClouds: true,
+    cloudOpacity: 0.62,
+    showAtmShell: showShell,
+    showLatRings: true,
+    showJets: showUpper,
+    markerLatDeg: itczLat,
+    markerColor: '#fbbf24',
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    timeSec
+  });
+
+  if (rw3A.rendered) {
+    // Overlay curved 3D spherical streamlines hugging the WebGL globe
+    if (showSurf) {
+      drawSphericalFlowStreamlines(
+        ctx,
+        GLOBE_WIND_COUNT,
+        globeWindBuf,
+        (lat, lon) => {
+          const w = computeGlobalWindAtLat(lat, { rotating: bounds.rotating, omegaScale, monthIndex: monthIdx, axialTiltDeg: tiltDeg });
+          return { u: w.surfaceZonal, v: w.surfaceMeridional };
+        },
+        rw3A.projectLatLon,
+        1.012,
+        dt,
+        {
+          segments: 8,
+          stepDeg: 1.75,
+          minMag: 0.18,
+          lineWidth: 1.55,
+          alpha: isDark ? 0.90 : 0.85,
+          colorFn: (_v, a) => isDark ? `rgba(110, 231, 183, ${a.toFixed(3)})` : `rgba(4, 120, 87, ${a.toFixed(3)})`
+        }
+      );
+    }
+    if (showUpper) {
+      drawSphericalFlowStreamlines(
+        ctx,
+        UPPER_WIND_COUNT,
+        upperWindBuf,
+        (lat, lon) => {
+          const uw = computeUpperWindAtLat(lat, { rotating: bounds.rotating, omegaScale, monthIndex: monthIdx, axialTiltDeg: tiltDeg });
+          return { u: uw.u, v: uw.v, jetStrength: uw.jetStrength };
+        },
+        rw3A.projectLatLon,
+        1.145,
+        dt,
+        {
+          segments: 8,
+          stepDeg: 2.0,
+          minMag: 0.14,
+          lineWidth: 1.50,
+          alpha: isDark ? 0.86 : 0.80,
+          colorFn: (vel, a) => vel.jetStrength > 0.55
+            ? (isDark ? `rgba(192, 132, 252, ${a.toFixed(3)})` : `rgba(126, 34, 206, ${a.toFixed(3)})`)
+            : (isDark ? `rgba(251, 146, 60, ${a.toFixed(3)})` : `rgba(234, 88, 12, ${a.toFixed(3)})`)
+        }
+      );
+    }
+    // Full-rim unbreakable 3-cell arches + rising/sinking convection columns
+    const rimRes = drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, 'front', labelQueue, timeSec, { showClouds, showSec });
+    if (bounds.rotating && pitch > -45 && pitch < 52) {
+      const npP = rw3A.projectLatLon(90, yaw, 1.16);
+      const rxArc = Math.max(16, R * 0.20);
+      const ryArc = Math.max(6, rxArc * 0.30);
+      ctx.save();
+      ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.88)' : 'rgba(2, 132, 199, 0.88)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(npP.sx, npP.sy - 8, rxArc, ryArc, 0, Math.PI * 0.14, Math.PI * 0.86, false);
+      ctx.stroke();
+      const tipA = Math.PI * 0.14;
+      drawArrow2D(ctx, npP.sx + rxArc * Math.cos(tipA) - 4, npP.sy - 8 + ryArc * Math.sin(tipA) - 2, npP.sx + rxArc * Math.cos(tipA), npP.sy - 8 + ryArc * Math.sin(tipA), isDark ? '#7dd3fc' : '#0284c7', 1.6, null, 5.2);
+      ctx.restore();
+      labelQueue.push({
+        sx: npP.sx,
+        sy: Math.max(rect.y + 22, npP.sy - 24),
+        text: `หมุน W→E (${omegaScale.toFixed(1)}×)`,
+        opts: { tier: 'secondary', fontSize: 8.6, priority: 2 }
+      });
+    }
+    const itczTh = (rimRes?.itczTheta ?? 0) * DEG2RAD;
+    labelQueue.push({
+      sx: Math.max(rect.x + 56, cx - Math.cos(itczTh) * (rAtm + 18)),
+      sy: cy - Math.sin(itczTh) * (rAtm + 18),
+      text: `ITCZ ${Math.abs(itczLat).toFixed(0)}°${itczLat >= 0 ? 'N' : 'S'}`,
+      opts: { color: isDark ? pal.itcz : '#b45309', fontSize: 9.2, weight: '700', align: 'right', priority: 1 }
+    });
+    labelQueue.push({
+      sx: isShort ? rect.x + 12 : cx,
+      sy: rect.y + (isShort ? 8 : 14),
+      text: bounds.rotating
+        ? (isShort ? `3 เซลล์ • ${MONTH_NAMES_TH[monthIdx]} (${omegaScale.toFixed(1)}×)` : `ลูกโลก 3 มิติ • ${MONTH_NAMES_TH[monthIdx]} (อัตราหมุน ${omegaScale.toFixed(1)}× • ลากหมุน / ซูมได้)`)
+        : 'แบบจำลองเซลล์เดี่ยว (โลกไม่หมุน 0×)',
+      opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
+    });
+    if (showSec && !isShort) {
+      const leg = (showSurf && showUpper)
+        ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E)'
+        : (showSurf
+            ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ปิดลมชั้นบน'
+            : (showUpper
+                ? 'ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E) • ปิดลมชั้นล่าง'
+                : `${bounds.latHadley.toFixed(0)}° ละติจูดม้า (H) • ${bounds.latPolar.toFixed(0)}° แนวปะทะขั้วโลก (L)`));
+      const rightAlignLeg = rect.w >= 760;
+      labelQueue.push({
+        sx: rightAlignLeg ? rect.x + rect.w - 16 : cx,
+        sy: rect.y + rect.h - 12,
+        text: leg,
+        opts: { tier: 'secondary', fontSize: 9.0, align: rightAlignLeg ? 'right' : 'center', priority: 2 }
+      });
+    }
+    return;
+  }
+
+  // === PASS 1 (2D Fallback): Back-Hemisphere Twilight Glow, Meridional Ribbons & Jets ===
   const halo = ctx.createRadialGradient(cx, cy, R * 0.90, cx, cy, rAtm * 1.18);
   halo.addColorStop(0, isDark ? 'rgba(56, 189, 248, 0.20)' : 'rgba(2, 132, 199, 0.14)');
   halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
@@ -519,15 +775,23 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
         : `rgba(4, 120, 87, ${(0.32 + 0.64 * alpha).toFixed(3)})`;
       let bLat = lat;
       let bLon = lon;
+      let pUx = w.surfaceZonal / wMag;
+      let pUy = w.surfaceMeridional / wMag;
       ctx.beginPath();
       ctx.moveTo(head.sx, head.sy);
       let p1 = head;
-      for (let s = 1; s <= 3; s += 1) {
+      for (let s = 1; s <= 4; s += 1) {
         const wb = computeGlobalWindAtLat(bLat, { rotating: bounds.rotating, omegaScale, monthIndex: monthIdx, axialTiltDeg: tiltDeg });
-        if (Math.hypot(wb.surfaceZonal, wb.surfaceMeridional) < 0.06) break;
+        const mB = Math.hypot(wb.surfaceZonal, wb.surfaceMeridional);
+        if (mB < 0.16) break;
+        const cUx = wb.surfaceZonal / mB;
+        const cUy = wb.surfaceMeridional / mB;
+        if (cUx * pUx + cUy * pUy < 0.45) break;
+        pUx = cUx;
+        pUy = cUy;
         const cL = Math.max(0.32, Math.cos(bLat * DEG2RAD));
-        bLon -= (wb.surfaceZonal / cL) * 2.6;
-        bLat -= wb.surfaceMeridional * 2.4;
+        bLon -= (wb.surfaceZonal / cL) * 2.1;
+        bLat -= wb.surfaceMeridional * 2.0;
         const bp = projectLatLon3D(bLat, bLon, yaw, pitch, cx, cy, R * 1.006);
         if (s === 1) p1 = bp;
         ctx.lineTo(bp.sx, bp.sy);
@@ -661,7 +925,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     ctx.restore();
   }
 
-  drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, 'front', labelQueue, timeSec);
+  const rimResFb = drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, 'front', labelQueue, timeSec, { showClouds, showSec });
 
   // Curved West -> East rotation indicator cleanly above rAtm (hidden when Ω = 0!)
   if (bounds.rotating && pitch > -45 && pitch < 52) {
@@ -686,10 +950,10 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   }
 
   // ITCZ marker safely clamped inside left margin with crisp Light Mode contrast
-  const pItcz = projectLatLon3D(itczLat, yaw - 86, yaw, pitch, cx, cy, rAtm);
+  const itczThFb = (rimResFb?.itczTheta ?? 0) * DEG2RAD;
   labelQueue.push({
-    sx: Math.max(rect.x + 56, pItcz.sx - 12),
-    sy: pItcz.sy,
+    sx: Math.max(rect.x + 56, cx - Math.cos(itczThFb) * (rAtm + 18)),
+    sy: cy - Math.sin(itczThFb) * (rAtm + 18),
     text: `ITCZ ${Math.abs(itczLat).toFixed(0)}°${itczLat >= 0 ? 'N' : 'S'}`,
     opts: { color: isDark ? pal.itcz : '#b45309', fontSize: 9.2, weight: '700', align: 'right', priority: 1 }
   });
@@ -703,9 +967,13 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
   });
   if (showSec && !isShort) {
-    const leg = showUpper
-      ? 'เขียว: ลมผิวพื้น • ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E)'
-      : `${bounds.latHadley.toFixed(0)}° ละติจูดม้า (H) • ${bounds.latPolar.toFixed(0)}° แนวปะทะขั้วโลก (L)`;
+    const leg = (showSurf && showUpper)
+      ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E)'
+      : (showSurf
+          ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ปิดลมชั้นบน'
+          : (showUpper
+              ? 'ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E) • ปิดลมชั้นล่าง'
+              : `${bounds.latHadley.toFixed(0)}° ละติจูดม้า (H) • ${bounds.latPolar.toFixed(0)}° แนวปะทะขั้วโลก (L)`));
     const rightAlignLeg = rect.w >= 760;
     labelQueue.push({
       sx: rightAlignLeg ? rect.x + rect.w - 16 : cx,
@@ -774,51 +1042,73 @@ function renderSubView3B(ctx, rect, state, timeSec, labelQueue, layoutOpts) {
   }
   const mx = rect.x + (rect.w - mapW) * 0.5;
   const my = rect.y + 24 + (availH - mapH) * 0.5;
-  const mapPt = (lat, lon) => ({
-    x: mx + ((lon - 66) / lonSpan) * mapW,
-    y: my + ((40 - lat) / latSpan) * mapH
+  const mapRect3B = { x: mx, y: my, w: mapW, h: mapH };
+  const asiaMap = drawAsiaThailandBasemap(ctx, mapRect3B, {
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    bounds: [66, -10, 126, 40],
+    highlightThailand: true
   });
+  const mapPt = asiaMap.ready
+    ? (lat, lon) => asiaMap.geoProj.project(lon, lat)
+    : (lat, lon) => ({
+        x: mx + ((lon - 66) / lonSpan) * mapW,
+        y: my + ((40 - lat) / latSpan) * mapH
+      });
 
   ctx.save();
   ctx.beginPath();
   ctx.rect(mx, my, mapW, mapH);
   ctx.clip();
 
-  const ocGrad = ctx.createLinearGradient(mx, my, mx, my + mapH);
-  if (isDark) {
-    ocGrad.addColorStop(0, '#0c3554');
-    ocGrad.addColorStop(0.55, '#082c48');
-    ocGrad.addColorStop(1, '#041b30');
-  } else {
-    ocGrad.addColorStop(0, '#bae6fd');
-    ocGrad.addColorStop(0.55, '#7dd3fc');
-    ocGrad.addColorStop(1, '#38bdf8');
-  }
-  ctx.fillStyle = ocGrad;
-  ctx.fillRect(mx, my, mapW, mapH);
+  if (!asiaMap.ready) {
+    const ocGrad = ctx.createLinearGradient(mx, my, mx, my + mapH);
+    if (isDark) {
+      ocGrad.addColorStop(0, '#0c3554');
+      ocGrad.addColorStop(0.55, '#082c48');
+      ocGrad.addColorStop(1, '#041b30');
+    } else {
+      ocGrad.addColorStop(0, '#bae6fd');
+      ocGrad.addColorStop(0.55, '#7dd3fc');
+      ocGrad.addColorStop(1, '#38bdf8');
+    }
+    ctx.fillStyle = ocGrad;
+    ctx.fillRect(mx, my, mapW, mapH);
 
-  // Graticule lines
-  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.11)';
-  ctx.lineWidth = 0.7;
-  ctx.setLineDash([3, 4]);
-  for (const lat of [0, 10, 20, 30]) {
-    const yy = mapPt(lat, 66).y;
-    ctx.beginPath(); ctx.moveTo(mx, yy); ctx.lineTo(mx + mapW, yy); ctx.stroke();
-  }
-  for (const lon of [80, 90, 100, 110, 120]) {
-    const xx = mapPt(0, lon).x;
-    ctx.beginPath(); ctx.moveTo(xx, my); ctx.lineTo(xx, my + mapH); ctx.stroke();
-  }
-  ctx.setLineDash([]);
+    // Graticule lines
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.11)';
+    ctx.lineWidth = 0.7;
+    ctx.setLineDash([3, 4]);
+    for (const lat of [0, 10, 20, 30]) {
+      const yy = mapPt(lat, 66).y;
+      ctx.beginPath(); ctx.moveTo(mx, yy); ctx.lineTo(mx + mapW, yy); ctx.stroke();
+    }
+    for (const lon of [80, 90, 100, 110, 120]) {
+      const xx = mapPt(0, lon).x;
+      ctx.beginPath(); ctx.moveTo(xx, my); ctx.lineTo(xx, my + mapH); ctx.stroke();
+    }
+    ctx.setLineDash([]);
 
-  // Continents & Thailand highlight
-  ctx.fillStyle = isDark ? 'rgba(30, 41, 59, 0.90)' : 'rgba(226, 232, 240, 0.92)';
-  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(71, 85, 105, 0.36)';
-  ctx.lineWidth = 0.9;
-  ctx.lineJoin = 'round';
-  for (const poly of ASIA_LAND) {
+    // Fallback continents & Thailand highlight (Node tests without TopoJSON)
+    ctx.fillStyle = isDark ? 'rgba(30, 41, 59, 0.90)' : 'rgba(226, 232, 240, 0.92)';
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.42)' : 'rgba(71, 85, 105, 0.36)';
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    for (const poly of ASIA_LAND) {
+      ctx.beginPath();
+      poly.forEach(([la, lo], i) => {
+        const p = mapPt(la, lo);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.36)' : 'rgba(16, 185, 129, 0.34)';
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    poly.forEach(([la, lo], i) => {
+    THAI_OUTLINE.forEach(([la, lo], i) => {
       const p = mapPt(la, lo);
       if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
     });
@@ -826,17 +1116,6 @@ function renderSubView3B(ctx, rect, state, timeSec, labelQueue, layoutOpts) {
     ctx.fill();
     ctx.stroke();
   }
-  ctx.fillStyle = isDark ? 'rgba(16, 185, 129, 0.36)' : 'rgba(16, 185, 129, 0.34)';
-  ctx.strokeStyle = pal.accent;
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  THAI_OUTLINE.forEach(([la, lo], i) => {
-    const p = mapPt(la, lo);
-    if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-  });
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
 
   // Two-tier rain-radar moisture contours (Andaman/Tenasserim SW vs Gulf/Nakhon Si NE)
   const washR = mapW * 0.14;
@@ -922,6 +1201,39 @@ function renderSubView3B(ctx, rect, state, timeSec, labelQueue, layoutOpts) {
   if (centers.high) {
     const pH = mapPt(centers.high.lat, centers.high.lon);
     labelQueue.push({ sx: pH.x, sy: pH.y, text: 'H', opts: { color: pal.highH, fontSize: 22, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+  }
+
+  // High-density Windy-style Monsoon streamlines (1,600 Float32Array filaments)
+  if (asiaMap.ready) {
+    monsoonFlowField.render(
+      ctx,
+      mapRect3B,
+      (u, v) => {
+        const lon = 66 + u * lonSpan;
+        const lat = 40 - v * latSpan;
+        const w = sampleAsiaMonsoonWind(lat, lon, monthIdx, mStr);
+        const spd = Math.hypot(w.u, w.v);
+        if (spd < 0.05) return { vx: 0, vy: 0, skip: true };
+        return { vx: w.u * 0.08, vy: -w.v * 0.08, speed: clamp(spd / 1.4, 0, 1) };
+      },
+      timeSec > 0 ? 0.022 : 0,
+      {
+        cacheKey: `mon:${monthIdx}:${Math.round(mStr * 10)}:${Math.round(mapW)}x${Math.round(mapH)}`,
+        preSteps: 4,
+        lineWidth: 1.05,
+        alpha: isDark ? 0.42 : 0.38,
+        arrowStride: 52,
+        toScreen: (u, v) => {
+          const p = asiaMap.geoProj.project(66 + u * lonSpan, 40 - v * latSpan);
+          return { x: p.x, y: p.y, valid: p.valid };
+        },
+        colorFn: (_s, spd, a) => {
+          if (isSW) return isDark ? `rgba(${Math.round(56 + spd * 80)}, ${Math.round(211 + spd * 30)}, 248, ${a.toFixed(3)})` : `rgba(2, ${Math.round(132 - spd * 30)}, 199, ${a.toFixed(3)})`;
+          if (isNE) return isDark ? `rgba(147, 197, 253, ${a.toFixed(3)})` : `rgba(37, 99, 235, ${a.toFixed(3)})`;
+          return isDark ? `rgba(251, 191, 36, ${a.toFixed(3)})` : `rgba(180, 83, 9, ${a.toFixed(3)})`;
+        }
+      }
+    );
   }
 
   // Evenly-seeded staggered-lattice RK2 equal-arc-length streamlines (ZERO fishhooks, ZERO giant spears, ZERO voids!)

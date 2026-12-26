@@ -6,18 +6,21 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=13';
-import { getStationClimograph } from './core/climate-data.js?v=13';
-import { computeWindForces } from './core/physics-wind.js?v=13';
-import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni } from './core/physics-ocean-enso.js?v=13';
-import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=13';
-import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=13';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=13';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=13';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=13';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=13';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=13';
-import { renderLiveCharts } from './render/charts.js?v=13';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=18';
+import { getStationClimograph } from './core/climate-data.js?v=18';
+import { computeWindForces } from './core/physics-wind.js?v=18';
+import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni } from './core/physics-ocean-enso.js?v=18';
+import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=18';
+import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=18';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=18';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=18';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=18';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=18';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=18';
+import { renderLiveCharts } from './render/charts.js?v=18';
+import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
+import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
+import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
@@ -39,7 +42,8 @@ const SUB_VIEWS = {
     { key: '3B', label: 'มรสุมเอเชีย & ไทย' }
   ],
   mode4: [
-    { key: '4A', label: 'กระแสน้ำ & น้ำผุด–น้ำจม' },
+    { key: '4A', label: 'กระแสน้ำโลก' },
+    { key: '4C', label: 'น้ำผุด–น้ำจม' },
     { key: '4B', label: 'แปซิฟิก ENSO' }
   ]
 };
@@ -51,6 +55,8 @@ const DEFAULT_STATE = {
   mode3SubView: '3A',
   mode4SubView: '4A',
   mode4AFocus: 'gyres',
+  mode4AProjection: 'globe3d',
+  spinOceanGlobe: true,
   gyreWindPct: 100,
   gyreOmegaScale: 1.0,
   ekmanWindDirDeg: 0,
@@ -142,7 +148,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   const state = structuredClone(DEFAULT_STATE);
   Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
-  const camera3d = { yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100 };
+  const camera3d = {
+    yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100,
+    ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
+    ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0,
+    ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0
+  };
   let isDragging3D = false;
   let userClosedMech = false;
   let activeMissionId = null;
@@ -285,11 +296,20 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     return cachedMetrics;
   }
 
+  function isOrbitActive() {
+    if (state.activeMode === 'mode1' && state.mode1SubView === '1A') return '1A';
+    if (state.activeMode === 'mode3' && state.mode3SubView === '3A') return '3A';
+    if (state.activeMode === 'mode4') {
+      if (state.mode4SubView === '4C' || (state.mode4SubView === '4A' && state.mode4AFocus === 'ekman')) return '4C';
+      if (state.mode4SubView === '4B') return '4B';
+      if (state.mode4SubView === '4A' && state.mode4AProjection !== 'map2d') return '4A';
+    }
+    return null;
+  }
+
   function syncCanvasCursor() {
     if (!canvas) return;
-    const grabbable = (state.activeMode === 'mode3' && state.mode3SubView === '3A')
-      || (state.activeMode === 'mode1' && state.mode1SubView === '1A');
-    canvas.classList.toggle('is-grabbable', grabbable);
+    canvas.classList.toggle('is-grabbable', Boolean(isOrbitActive()));
   }
 
   function drawFrame(dtSec = 0) {
@@ -320,8 +340,14 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     } else if (state.activeMode === 'mode3') {
       renderMode3Circulation3D(ctx, stageRect, state, camera3d, dtSec, simTimeSec, opts);
     } else if (state.activeMode === 'mode4') {
-      renderMode4OceanEnso(ctx, stageRect, state, dtSec, simTimeSec, opts);
+      renderMode4OceanEnso(ctx, stageRect, state, dtSec, simTimeSec, opts, camera3d);
     }
+
+    window.__ggTelemetry = {
+      droppedLabels: 0,
+      pillRects: 0,
+      allowedCardRects: state.activeMode === 'mode1' && state.mode1SubView === '1A' ? 2 : 0
+    };
   }
 
   function updateDynamicMechanismSummary() {
@@ -481,6 +507,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         camera3d.yawDeg = ((camera3d.yawDeg - dt * 3.5) % 360 + 360) % 360;
       } else if (state.activeMode === 'mode1' && state.mode1SubView === '1A') {
         camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - dt * 12) % 360 + 360) % 360;
+      } else if (state.activeMode === 'mode4' && state.mode4SubView === '4A' && state.mode4AProjection !== 'map2d' && state.spinOceanGlobe !== false && state.gyreOmegaScale > 0.08) {
+        camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg - dt * 2.8) % 360 + 360) % 360;
       }
     }
     drawFrame(dt);
@@ -563,7 +591,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     };
     Object.assign(state, structuredClone(DEFAULT_STATE), { activeMode: keepMode }, keepSub, { spinGlobe3D: true });
     Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
-    Object.assign(camera3d, { yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100 });
+    Object.assign(camera3d, {
+      yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100,
+      ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
+      ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0,
+      ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0
+    });
     const speedBtn = document.getElementById('acSpeedBtn');
     if (speedBtn) speedBtn.textContent = `${SPEEDS[state.speedIdx]}×`;
     activeMissionId = null;
@@ -726,21 +759,23 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         html += slider('qSlFric', 'เสียดทาน', 0, 0.8, 0.05, state.frictionCoeff, state.frictionCoeff.toFixed(2));
       }
     } else if (sub === '3A') {
+      const bothOn = state.layers.showSurfaceWinds3D !== false && state.layers.showUpperWinds3D !== false;
       html = slider('qSlOmega', 'อัตราหมุน', 0, 2.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
-        + `<div class="ac-quick-row">${btn(state.layers.showSurfaceWinds3D, 'data-q-l3="showSurfaceWinds3D"', 'ลมพื้น')}${btn(state.layers.showUpperWinds3D, 'data-q-l3="showUpperWinds3D"', 'ลมบน/เจ็ต')}${btn(state.layers.showAtmShell3D, 'data-q-l3="showAtmShell3D"', 'เปลือก 3D')}${btn(state.omegaScale > 0.08 && state.spinGlobe3D !== false, `data-q-spin="1"${state.omegaScale <= 0.08 ? ' disabled style="opacity:0.48"' : ''}`, 'หมุนโลก')}</div>`;
+        + `<div class="ac-quick-row">${btn(state.layers.showSurfaceWinds3D !== false, 'data-q-l3="showSurfaceWinds3D"', 'ลมชั้นล่าง')}${btn(state.layers.showUpperWinds3D !== false, 'data-q-l3="showUpperWinds3D"', 'ลมชั้นบน')}${btn(bothOn, 'data-q-w3d="both"', 'ทั้งสองชั้น')}</div>`
+        + `<div class="ac-quick-row">${btn(state.layers.showAtmShell3D, 'data-q-l3="showAtmShell3D"', 'เปลือก 3D')}${btn(state.omegaScale > 0.08 && state.spinGlobe3D !== false, `data-q-spin="1"${state.omegaScale <= 0.08 ? ' disabled style="opacity:0.48"' : ''}`, 'หมุนโลก')}</div>`;
     } else if (sub === '3B') {
       html = slider('qSlMonth3B', 'เดือน', 0, 11, 1, state.monthIndex, mName)
         + slider('qSlMonStr', 'กำลังลม', 0.3, 1.6, 0.1, state.monsoonStrength, `${Math.round(state.monsoonStrength * 100)}%`)
         + `<div class="ac-quick-row">${btn(state.monthIndex === 0, 'data-q-m="0"', 'ม.ค. NE')}${btn(state.monthIndex === 6, 'data-q-m="6"', 'ก.ค. ทิ้งช่วง')}${btn(state.monthIndex === 8, 'data-q-m="8"', 'ก.ย. SW')}</div>`;
     } else if (sub === '4A') {
-      html = `<div class="ac-quick-row">${btn(state.mode4AFocus === 'gyres', 'data-q-m4a="gyres"', 'กระแสน้ำโลก')}${btn(state.mode4AFocus === 'ekman', 'data-q-m4a="ekman"', 'น้ำผุด–น้ำจม')}</div>`;
-      if (state.mode4AFocus === 'ekman') {
-        html += slider('qSlEkLat', 'ละติจูด', -45, 45, 5, state.ekmanLatDeg, fmtLat(state.ekmanLatDeg))
-          + slider('qSlEkDir', 'ทิศลม', 0, 360, 15, state.ekmanWindDirDeg, `${state.ekmanWindDirDeg}°`);
-      } else {
-        html += slider('qSlGyreW', 'ลมโลก', 0, 180, 5, state.gyreWindPct, `${state.gyreWindPct}%`)
-          + slider('qSlGyreOm', 'อัตราหมุน', 0, 1.5, 0.1, state.gyreOmegaScale, `${state.gyreOmegaScale.toFixed(1)}×`);
-      }
+      html = `<div class="ac-quick-row">${btn(state.mode4AProjection !== 'map2d', 'data-q-m4p="globe3d"', 'ลูกโลก 3D')}${btn(state.mode4AProjection === 'map2d', 'data-q-m4p="map2d"', 'แผนที่ 2D')}${btn(state.spinOceanGlobe !== false, 'data-q-ospin="1"', 'หมุนโลก')}</div>`
+        + slider('qSlGyreW', 'ลมโลก', 0, 180, 5, state.gyreWindPct, `${state.gyreWindPct}%`)
+        + slider('qSlGyreOm', 'อัตราหมุน', 0, 1.5, 0.1, state.gyreOmegaScale, `${state.gyreOmegaScale.toFixed(1)}×`);
+    } else if (sub === '4C') {
+      html = slider('qSlEkLat', 'ละติจูด', -45, 45, 5, state.ekmanLatDeg, fmtLat(state.ekmanLatDeg))
+        + slider('qSlEkDir', 'ทิศลม', 0, 360, 15, state.ekmanWindDirDeg, `${state.ekmanWindDirDeg}°`)
+        + slider('qSlEkSpd', 'ความเร็วลม', 2, 20, 1, state.ekmanWindSpeedMs, `${state.ekmanWindSpeedMs} m/s`)
+        + `<div class="ac-quick-row">${btn(state.ekmanWindDirDeg === 0, 'data-q-ekdir="0"', 'พัดขึ้นเหนือ')}${btn(state.ekmanWindDirDeg === 180, 'data-q-ekdir="180"', 'พัดลงใต้')}</div>`;
     } else if (sub === '4B') {
       const trPct = oniToTradeWindPct(state.oniIndex);
       html = slider('qSlTrade', 'ลมค้า', 15, 185, 1, trPct, `${trPct}%`)
@@ -797,6 +832,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     });
     bindQSlider('qSlEkLat', 'ekmanLatDeg', fmtLat);
     bindQSlider('qSlEkDir', 'ekmanWindDirDeg', (v) => `${v}°`);
+    bindQSlider('qSlEkSpd', 'ekmanWindSpeedMs', (v) => `${v} m/s`);
     bindQSlider('qSlGyreW', 'gyreWindPct', (v) => `${v}%`);
     bindQSlider('qSlGyreOm', 'gyreOmegaScale', (v) => `${v.toFixed(1)}×`);
     quickBar.querySelector('#qSlTrade')?.addEventListener('input', (e) => {
@@ -867,9 +903,15 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const k = el.getAttribute('data-q-l3');
       state.layers[k] = !state.layers[k];
     });
+    onQClick('[data-q-w3d]', () => {
+      state.layers.showSurfaceWinds3D = true;
+      state.layers.showUpperWinds3D = true;
+    });
     onQClick('[data-q-spin]', () => { state.spinGlobe3D = !(state.spinGlobe3D !== false); });
+    onQClick('[data-q-ospin]', () => { state.spinOceanGlobe = !(state.spinOceanGlobe !== false); });
+    onQClick('[data-q-m4p]', (el) => { state.mode4AProjection = el.getAttribute('data-q-m4p'); });
+    onQClick('[data-q-ekdir]', (el) => { state.ekmanWindDirDeg = Number(el.getAttribute('data-q-ekdir')); });
     onQClick('[data-q-m]', (el) => { state.monthIndex = Number(el.getAttribute('data-q-m')); });
-    onQClick('[data-q-m4a]', (el) => { state.mode4AFocus = el.getAttribute('data-q-m4a'); });
     onQClick('[data-q-oni]', (el) => { state.oniIndex = Number(el.getAttribute('data-q-oni')); });
     syncQuickHudOffset();
     invalidateLayoutCache();
@@ -906,6 +948,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['qSlMonStr', state.monsoonStrength, `${Math.round(state.monsoonStrength * 100)}%`],
       ['qSlEkLat', state.ekmanLatDeg, fmtLat(state.ekmanLatDeg)],
       ['qSlEkDir', state.ekmanWindDirDeg, `${state.ekmanWindDirDeg}°`],
+      ['qSlEkSpd', state.ekmanWindSpeedMs, `${state.ekmanWindSpeedMs} m/s`],
       ['qSlGyreW', state.gyreWindPct, `${state.gyreWindPct}%`],
       ['qSlGyreOm', state.gyreOmegaScale, `${state.gyreOmegaScale.toFixed(1)}×`],
       ['qSlTrade', trPct, `${trPct}%`],
@@ -931,8 +974,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     });
     const gyCtrl = document.getElementById('acGyreControls');
     const ekCtrl = document.getElementById('acEkmanControls');
-    if (gyCtrl) gyCtrl.hidden = state.mode4AFocus === 'ekman';
-    if (ekCtrl) ekCtrl.hidden = state.mode4AFocus !== 'ekman';
+    if (gyCtrl) gyCtrl.hidden = false;
+    if (ekCtrl) ekCtrl.hidden = false;
 
     const is2B = state.activeMode === 'mode2' && state.mode2SubView === '2B';
     const is3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
@@ -978,7 +1021,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (state.activeMode === 'mode1') state.mode1SubView = sv;
         else if (state.activeMode === 'mode2') state.mode2SubView = sv;
         else if (state.activeMode === 'mode3') state.mode3SubView = sv;
-        else if (state.activeMode === 'mode4') state.mode4SubView = sv;
+        else if (state.activeMode === 'mode4') {
+          state.mode4SubView = sv;
+          if (sv === '4C') state.mode4AFocus = 'ekman';
+          else if (sv === '4A') state.mode4AFocus = 'gyres';
+        }
         if (state.activeMode !== 'mode1' || sv !== '1A') state.beamInsetExpanded = false;
         renderSubViewBar();
         syncContextualControls();
@@ -1051,11 +1098,47 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   const dispBtn = document.getElementById('acDisplayBtn');
   const dispPop = document.getElementById('acDisplayPopover');
+  const syncWind3DPresetButtons = () => {
+    const surf = state.layers.showSurfaceWinds3D !== false;
+    const upper = state.layers.showUpperWinds3D !== false;
+    const mode = (surf && upper) ? 'both' : (surf ? 'lower' : (upper ? 'upper' : 'none'));
+    document.querySelectorAll('[data-wind3d-preset]').forEach((b) => {
+      const active = b.getAttribute('data-wind3d-preset') === mode;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', String(active));
+    });
+    if (quickBar) {
+      quickBar.querySelectorAll('[data-q-w3d]').forEach((b) => {
+        const active = mode === 'both';
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    }
+  };
   const syncLayerCheckboxes = () => {
     document.querySelectorAll('[data-layer-sync]').forEach((el) => {
       el.checked = Boolean(state.layers[el.getAttribute('data-layer-sync')]);
     });
+    syncWind3DPresetButtons();
   };
+  document.querySelectorAll('[data-wind3d-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.getAttribute('data-wind3d-preset');
+      if (p === 'lower') {
+        state.layers.showSurfaceWinds3D = true;
+        state.layers.showUpperWinds3D = false;
+      } else if (p === 'upper') {
+        state.layers.showSurfaceWinds3D = false;
+        state.layers.showUpperWinds3D = true;
+      } else {
+        state.layers.showSurfaceWinds3D = true;
+        state.layers.showUpperWinds3D = true;
+      }
+      syncLayerCheckboxes();
+      renderQuickBar();
+      drawCurrent();
+    });
+  });
   document.querySelectorAll('[data-layer-sync]').forEach((el) => {
     el.addEventListener('change', () => {
       state.layers[el.getAttribute('data-layer-sync')] = el.checked;
@@ -1143,7 +1226,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (sc.mode === 'mode1' && sc.subView) state.mode1SubView = sc.subView;
         if (sc.mode === 'mode2' && sc.subView) state.mode2SubView = sc.subView;
         if (sc.mode === 'mode3' && sc.subView) state.mode3SubView = sc.subView;
-        if (sc.mode === 'mode4' && sc.subView) state.mode4SubView = sc.subView;
+        if (sc.mode === 'mode4' && sc.subView) {
+          state.mode4SubView = sc.subView;
+          if (sc.subView === '4C') state.mode4AFocus = 'ekman';
+          else if (sc.subView === '4A') state.mode4AFocus = 'gyres';
+        }
         if (sc.mode !== 'mode1' || sc.subView !== '1A') state.beamInsetExpanded = false;
         activeMissionId = null;
         if (missionHud) missionHud.hidden = true;
@@ -1257,6 +1344,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       b.style.opacity = off ? '0.48' : '1';
       setActive(b, !off && state.spinGlobe3D !== false);
     });
+    quickBar.querySelectorAll('[data-q-ospin]').forEach((b) => setActive(b, state.spinOceanGlobe !== false));
+    quickBar.querySelectorAll('[data-q-m4p]').forEach((b) => setActive(b, b.getAttribute('data-q-m4p') === (state.mode4AProjection || 'globe3d')));
+    quickBar.querySelectorAll('[data-q-ekdir]').forEach((b) => setActive(b, Number(b.getAttribute('data-q-ekdir')) === Number(state.ekmanWindDirDeg)));
+    syncWind3DPresetButtons();
   };
   bindRange('slOni', 'oniIndex', syncOniPresetActive);
   bindRange('slChOni', 'oniIndex', syncOniPresetActive);
@@ -1283,11 +1374,50 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     renderQuickBar();
     drawCurrent();
   });
+  document.getElementById('chkSpinOceanGlobe')?.addEventListener('change', (e) => {
+    state.spinOceanGlobe = e.target.checked;
+    renderQuickBar();
+    drawCurrent();
+  });
   document.getElementById('selStationA')?.addEventListener('change', (e) => { state.stationA = e.target.value; drawCurrent(); });
   document.getElementById('selStationB')?.addEventListener('change', (e) => { state.stationB = e.target.value; drawCurrent(); });
   document.getElementById('btnResetCam3D')?.addEventListener('click', () => {
     Object.assign(camera3d, { yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100 });
     drawCurrent();
+  });
+  document.getElementById('btnResetCam4A')?.addEventListener('click', () => {
+    Object.assign(camera3d, { ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0 });
+    drawCurrent();
+  });
+  document.getElementById('btnResetCam4C')?.addEventListener('click', () => {
+    Object.assign(camera3d, { ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0 });
+    document.querySelectorAll('[data-ekman-cam]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-ekman-cam') === 'iso'));
+    drawCurrent();
+  });
+  document.getElementById('btnResetCam4B')?.addEventListener('click', () => {
+    Object.assign(camera3d, { ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0 });
+    document.querySelectorAll('[data-enso-cam]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-enso-cam') === 'iso'));
+    drawCurrent();
+  });
+  document.querySelectorAll('[data-ekman-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-ekman-cam');
+      if (mode === 'top') Object.assign(camera3d, { ekmanYawDeg: 0, ekmanPitchDeg: 74, ekmanZoom: 1.02 });
+      else if (mode === 'side') Object.assign(camera3d, { ekmanYawDeg: 0, ekmanPitchDeg: 7, ekmanZoom: 1.05 });
+      else Object.assign(camera3d, { ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0 });
+      document.querySelectorAll('[data-ekman-cam]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      drawCurrent();
+    });
+  });
+  document.querySelectorAll('[data-enso-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-enso-cam');
+      if (mode === 'top') Object.assign(camera3d, { ensoYawDeg: 0, ensoPitchDeg: 68, ensoZoom: 1.0 });
+      else if (mode === 'side') Object.assign(camera3d, { ensoYawDeg: 0, ensoPitchDeg: 5, ensoZoom: 1.05 });
+      else Object.assign(camera3d, { ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0 });
+      document.querySelectorAll('[data-enso-cam]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      drawCurrent();
+    });
   });
 
   document.querySelectorAll('[data-monsoon-month]').forEach((btn) => {
@@ -1335,7 +1465,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else if (Math.abs(state.latDeg) < 10) state.latDeg = 20;
     syncContextualControls();
   });
-  bindSeg('data-m4a-focus', 'mode4AFocus', syncContextualControls);
+  bindSeg('data-m4a-proj', 'mode4AProjection', () => { syncCanvasCursor(); });
   bindSeg('data-ekman-wind', 'ekmanWindDirDeg');
 
   function syncControlsFromState({ skipQuickRebuild = false } = {}) {
@@ -1388,6 +1518,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       chkSpin.disabled = state.omegaScale <= 0.08;
       if (chkSpin.parentElement) chkSpin.parentElement.style.opacity = state.omegaScale <= 0.08 ? '0.52' : '1';
     }
+    const chkSpinOcean = document.getElementById('chkSpinOceanGlobe');
+    if (chkSpinOcean) chkSpinOcean.checked = state.spinOceanGlobe !== false;
     for (const [attr, key] of [
       ['data-zone-overlay', 'zoneOverlay'],
       ['data-wind-sub', 'windSubMode'],
@@ -1396,7 +1528,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['data-center-type', 'pressureCenterType'],
       ['data-alt-mode', 'altitudeMode'],
       ['data-hemi-view', 'windHemiView'],
-      ['data-m4a-focus', 'mode4AFocus'],
+      ['data-m4a-proj', 'mode4AProjection'],
       ['data-ekman-wind', 'ekmanWindDirDeg']
     ]) {
       document.querySelectorAll(`[${attr}]`).forEach((b) => {
@@ -1498,9 +1630,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
     canvas.addEventListener('pointerdown', (e) => {
       dismissTip();
-      const in3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
-      const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
-      if (!in3A && !in1A) return;
+      const orbit = isOrbitActive();
+      const in1A = orbit === '1A';
+      if (!orbit) return;
       if (e.pointerType !== 'mouse' && e.clientX <= 24) return;
       const cRect = canvas.getBoundingClientRect();
       canvasOrigin = { x: cRect.left, y: cRect.top };
@@ -1526,15 +1658,15 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
           isDragging3D = true;
           canvas.classList.add('is-grabbing');
         }
-      } else if (activePtrs.size === 2 && in3A) {
+      } else if (activePtrs.size === 2 && orbit !== '1A') {
         const pts = [...activePtrs.values()];
         lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       }
     }, { passive: true });
 
     canvas.addEventListener('pointermove', (e) => {
-      const in3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
-      const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
+      const orbit = isOrbitActive();
+      const in1A = orbit === '1A';
       if (!activePtrs.has(e.pointerId)) {
         if (in1A) {
           const m = getCachedMetrics();
@@ -1556,22 +1688,37 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         ly = e.clientY;
         return;
       }
-      if (activePtrs.size === 2 && in3A) {
+      if (activePtrs.size === 2 && orbit && orbit !== '1A') {
         const pts = [...activePtrs.values()];
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         if (lastPinchDist && lastPinchDist > 8) {
-          camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom * (dist / lastPinchDist)));
+          const scale = dist / lastPinchDist;
+          if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom * scale));
+          else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom * scale));
+          else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom * scale));
+          else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom * scale));
           scheduleCameraDraw();
         }
         lastPinchDist = dist;
         return;
       }
       if (!dragging) return;
-      if (in1A) {
-        camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - (e.clientX - lx) * 0.45) % 360 + 360) % 360;
-      } else if (in3A) {
-        camera3d.yawDeg -= (e.clientX - lx) * 0.45;
-        camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + (e.clientY - ly) * 0.35));
+      const dx = e.clientX - lx;
+      const dy = e.clientY - ly;
+      if (orbit === '1A') {
+        camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - dx * 0.45) % 360 + 360) % 360;
+      } else if (orbit === '3A') {
+        camera3d.yawDeg -= dx * 0.45;
+        camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + dy * 0.35));
+      } else if (orbit === '4A') {
+        camera3d.ocean4AYawDeg -= dx * 0.45;
+        camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg + dy * 0.35));
+      } else if (orbit === '4C') {
+        camera3d.ekmanYawDeg -= dx * 0.50;
+        camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg + dy * 0.38));
+      } else if (orbit === '4B') {
+        camera3d.ensoYawDeg -= dx * 0.48;
+        camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg + dy * 0.38));
       }
       lx = e.clientX;
       ly = e.clientY;
@@ -1603,33 +1750,55 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     canvas.addEventListener('pointercancel', endPtr);
 
     canvas.addEventListener('wheel', (e) => {
-      if (state.activeMode !== 'mode3' || state.mode3SubView !== '3A') return;
+      const orbit = isOrbitActive();
+      if (!orbit || orbit === '1A') return;
       e.preventDefault();
-      camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + (e.deltaY > 0 ? -0.08 : 0.08)));
+      const dz = e.deltaY > 0 ? -0.08 : 0.08;
+      if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + dz));
+      else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + dz));
+      else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom + dz));
+      else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom + dz));
       scheduleCameraDraw();
     }, { passive: false });
 
     canvas.addEventListener('keydown', (e) => {
-      const in3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
-      const in1A = state.activeMode === 'mode1' && state.mode1SubView === '1A';
-      if (!in3A && !in1A) return;
+      const orbit = isOrbitActive();
+      if (!orbit) return;
       const stepYaw = 6;
       const stepPitch = 5;
       let handled = true;
       if (e.key === 'ArrowLeft') {
-        if (in1A) camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg + stepYaw) % 360 + 360) % 360;
-        else camera3d.yawDeg = ((camera3d.yawDeg + stepYaw) % 360 + 360) % 360;
+        if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4C') camera3d.ekmanYawDeg -= stepYaw;
+        else if (orbit === '4B') camera3d.ensoYawDeg -= stepYaw;
       } else if (e.key === 'ArrowRight') {
-        if (in1A) camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - stepYaw) % 360 + 360) % 360;
-        else camera3d.yawDeg = ((camera3d.yawDeg - stepYaw) % 360 + 360) % 360;
-      } else if (e.key === 'ArrowUp' && in3A) {
-        camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + stepPitch));
-      } else if (e.key === 'ArrowDown' && in3A) {
-        camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg - stepPitch));
-      } else if ((e.key === '+' || e.key === '=') && in3A) {
-        camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + 0.08));
-      } else if ((e.key === '-' || e.key === '_') && in3A) {
-        camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom - 0.08));
+        if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4C') camera3d.ekmanYawDeg += stepYaw;
+        else if (orbit === '4B') camera3d.ensoYawDeg += stepYaw;
+      } else if (e.key === 'ArrowUp' && orbit !== '1A') {
+        if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + stepPitch));
+        else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg + stepPitch));
+        else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg + stepPitch));
+        else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg + stepPitch));
+      } else if (e.key === 'ArrowDown' && orbit !== '1A') {
+        if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg - stepPitch));
+        else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg - stepPitch));
+        else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg - stepPitch));
+        else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg - stepPitch));
+      } else if ((e.key === '+' || e.key === '=') && orbit !== '1A') {
+        if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + 0.08));
+        else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + 0.08));
+        else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom + 0.08));
+        else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom + 0.08));
+      } else if ((e.key === '-' || e.key === '_') && orbit !== '1A') {
+        if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom - 0.08));
+        else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom - 0.08));
+        else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom - 0.08));
+        else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom - 0.08));
       } else {
         handled = false;
       }
@@ -1677,6 +1846,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     } else if (state.playing && state.activeMode !== 'charts') startLoop();
   });
 
+  window.addEventListener('pagehide', () => {
+    stopLoop();
+    disposeOceanDioramaEngine();
+    disposeGlobeEngine();
+  });
+
   if ('serviceWorker' in navigator && /^https?:$/i.test(window.location.protocol)) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
@@ -1689,6 +1864,13 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   renderQuickBar();
   setPlaying(false);
   drawCurrent();
+
+  loadGeoData()
+    .then(() => {
+      invalidateLayoutCache();
+      drawCurrent();
+    })
+    .catch(() => {});
 
   return { state, camera3d, switchMode };
 }

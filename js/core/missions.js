@@ -4,10 +4,10 @@
  * Natural IPST Earth Science ว30162 Thai — Zero Emoji.
  */
 
-import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=13';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=13';
-import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=13';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=13';
+import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=18';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=18';
+import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=18';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=18';
 
 export const LAB_MISSIONS = [
   {
@@ -86,13 +86,13 @@ export const LAB_MISSIONS = [
     id: 'm7-peru-upwelling',
     number: 7,
     mode: 'mode4',
-    subView: '4A',
+    subView: '4C',
     categoryTh: 'น้ำผุด–น้ำจม',
     titleTh: 'กระตุ้นน้ำผุดอุดมสมบูรณ์ชายฝั่งเปรู',
     goalTh: 'ตั้งเงื่อนไขซีกโลกใต้และทิศลมขนานชายฝั่งเปรูให้เกิดการขนส่งเอ็กแมนพัดน้ำออกฝั่ง (น้ำผุดกำลังแรง)',
-    hintTh: 'สลับไปโหมด "น้ำผุด–น้ำจม" ตั้งละติจูดซีกโลกใต้ 15°S–45°S ทิศลม 0° (พัดขึ้นเหนือ) และเพิ่มความเร็วลม ≥ 12 m/s',
-    startPatch: { mode4AFocus: 'ekman', ekmanLatDeg: 15, ekmanWindDirDeg: 180, ekmanWindSpeedMs: 6 },
-    solvePatch: { mode4AFocus: 'ekman', ekmanLatDeg: -15, ekmanWindDirDeg: 0, ekmanWindSpeedMs: 14 }
+    hintTh: 'เปิดแถบ "น้ำผุด–น้ำจม" ตั้งละติจูดซีกโลกใต้ 15°S–45°S ทิศลม 0° (พัดขึ้นเหนือ) และเพิ่มความเร็วลม ≥ 12 m/s',
+    startPatch: { mode4SubView: '4C', mode4AFocus: 'ekman', ekmanLatDeg: 15, ekmanWindDirDeg: 180, ekmanWindSpeedMs: 6 },
+    solvePatch: { mode4SubView: '4C', mode4AFocus: 'ekman', ekmanLatDeg: -15, ekmanWindDirDeg: 0, ekmanWindSpeedMs: 14 }
   },
   {
     id: 'm8-strong-el-nino',
@@ -187,7 +187,7 @@ export function evaluateMission(missionId, state = {}) {
       { id: 'str', labelTh: 'กำลังความต่างความร้อน ≥ 100%', passed: str >= 1.0, valueTh: `${Math.round(str * 100)}%` }
     ];
   } else if (missionId === 'm7-peru-upwelling') {
-    const isEk = state.mode4AFocus === 'ekman';
+    const isEk = state.mode4SubView === '4C' || state.mode4AFocus === 'ekman';
     const lat = Number(state.ekmanLatDeg ?? -15);
     const ek = computeEkmanTransport({
       windDirDeg: state.ekmanWindDirDeg ?? 0,

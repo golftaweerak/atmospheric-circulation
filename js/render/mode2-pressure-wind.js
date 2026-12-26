@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=13';
-import { clamp } from '../core/physics-radiation.js?v=13';
+} from '../core/physics-wind.js?v=18';
+import { clamp } from '../core/physics-radiation.js?v=18';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,11 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=13';
+} from './canvas-labels.js?v=18';
+import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
+
+const vortexFlowNH = new StreamlineField2D(420, 5);
+const vortexFlowSH = new StreamlineField2D(420, 5);
 
 // Pre-allocated Float32Array wind particle buffers (area-uniform independent distribution: [dx, dy, life])
 const WIND_COUNT = 72;
@@ -739,6 +743,43 @@ function renderSingleVortex2B(ctx, cx, cy, maxR, fs, dt, isDark, pal, showIso, s
   const isLow = fs.pressureCenterType === 'L';
   const isGeo = fs.altitudeMode === 'geostrophic';
   const isUpper = fs.altitudeMode === 'upper' || isGeo;
+
+  // High-density Windy-style swirling streamlines inside the isobar disc
+  const vField = buf === windBufSH ? vortexFlowSH : vortexFlowNH;
+  const vRect = { x: cx - maxR, y: cy - maxR, w: maxR * 2, h: maxR * 2 };
+  const vKey = `v:${fs.pressureCenterType}:${fs.altitudeMode}:${Math.round(fs.latDeg)}:${Math.round(fs.pressureGradHpaPer100Km * 10)}:${Math.round((fs.frictionCoeff ?? 0) * 20)}:${Math.round(maxR)}`;
+  vField.render(
+    ctx,
+    vRect,
+    (u, v) => {
+      const rx = (u - 0.5) * 2;
+      const ry = (v - 0.5) * 2;
+      const r2 = rx * rx + ry * ry;
+      if (r2 > 0.96 || r2 < 0.025) return { vx: 0, vy: 0, skip: true };
+      const vel = sampleIsobarFieldVelocity(rx, ry, fs);
+      const sp = Math.hypot(vel.vx, vel.vy) || 1;
+      const speedNorm = clamp(sp * 0.25, 0.2, 0.9);
+      return { vx: (vel.vx / sp) * speedNorm * 0.22, vy: (vel.vy / sp) * speedNorm * 0.22, speed: speedNorm };
+    },
+    dt,
+    {
+      cacheKey: vKey,
+      preSteps: 4,
+      lineWidth: compact ? 0.9 : 1.1,
+      alpha: isDark ? 0.44 : 0.38,
+      arrowStride: compact ? 60 : 48,
+      colorFn: (_s, spd, a) => {
+        if (isLow) {
+          return isDark
+            ? `rgba(${Math.round(56 + spd * 140)}, ${Math.round(211 - spd * 85)}, ${Math.round(189 - spd * 60)}, ${a.toFixed(3)})`
+            : `rgba(${Math.round(14 + spd * 180)}, ${Math.round(116 - spd * 50)}, ${Math.round(144 - spd * 60)}, ${a.toFixed(3)})`;
+        }
+        return isDark
+          ? `rgba(125, 211, 252, ${a.toFixed(3)})`
+          : `rgba(37, 99, 235, ${a.toFixed(3)})`;
+      }
+    }
+  );
 
   ctx.save();
   // Soft radial pressure-center tint

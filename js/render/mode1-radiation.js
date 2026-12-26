@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=13';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=13';
+} from '../core/physics-radiation.js?v=18';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=18';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -30,8 +30,9 @@ import {
   drawWaveWaterBody,
   drawTreeDetailed,
   drawSunDisc
-} from './canvas-labels.js?v=13';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=13';
+} from './canvas-labels.js?v=18';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=18';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
@@ -926,208 +927,235 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     opts: { tier: 'primary', fontSize: 9.5, priority: 1 }
   });
 
-  // Earth circle with continents, climate zones, and soft twilight terminator
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
-  ctx.save();
-  ctx.clip();
+  // === Aurora Real-World Engine v3: WebGL2 Natural Earth Globe with GLSL Terminator & Rayleigh Atmosphere ===
+  const probeLatPre = clamp(state.probeLatDeg ?? 15, -90, 90);
+  const rw1A = renderRealWorldGlobe(ctx, eRect, {
+    cx,
+    cy,
+    radiusPx: globeR,
+    yawDeg: yaw1A,
+    pitchDeg: 0,
+    signedTiltDeg: decDeg,
+    axialTiltDeg: tiltDeg,
+    sunDir: [1, 0, 0.14],
+    ambient: isDark ? 0.24 : 0.36,
+    beltMode: state.zoneOverlay === 'koppen' ? 2 : 1,
+    beltAlpha: 0.56,
+    showClouds: true,
+    cloudOpacity: 0.30,
+    showLatRings: true,
+    showSpinAxis: false,
+    markerLatDeg: probeLatPre,
+    markerColor: '#34d399',
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    timeSec
+  });
 
-  // Deep ocean gradient
-  const oceanGrad = ctx.createRadialGradient(cx + globeR * 0.30, cy - globeR * 0.22, globeR * 0.08, cx, cy, globeR * 1.15);
-  if (isDark) {
-    oceanGrad.addColorStop(0, '#1e5f8a');
-    oceanGrad.addColorStop(0.55, '#0c3556');
-    oceanGrad.addColorStop(1, '#061a2e');
-  } else {
-    oceanGrad.addColorStop(0, '#bae6fd');
-    oceanGrad.addColorStop(0.6, '#38bdf8');
-    oceanGrad.addColorStop(1, '#0369a1');
-  }
-  ctx.fillStyle = oceanGrad;
-  ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
+  if (!rw1A.rendered) {
+    // Graceful 2D fallback (Node unit tests or WebGL-disabled environments)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
+    ctx.save();
+    ctx.clip();
 
-  // True 3D spinning continents clipped with a latitude-aligned biome gradient (tropics/desert/ice!)
-  const outerR = globeR * 1.15;
-  ctx.save();
-  ctx.beginPath();
-  for (const poly of GLOBE_CONTINENTS) {
-    let frontCount = 0;
-    const pts = poly.map(([lat, lon]) => {
-      const p = projectTiltedEarth(lat, lon, yaw1A, tiltRad, cx, cy, globeR);
-      const dx = p.sx - cx;
-      const dy = p.sy - cy;
-      const dist = Math.hypot(dx, dy);
-      const ang = dist > 1e-4 ? Math.atan2(dy, dx) : 0;
-      if (p.z > 0) frontCount += 1;
-      if (p.z < 0) {
-        const sc = outerR / Math.max(0.001, dist);
-        return { sx: cx + dx * sc, sy: cy + dy * sc, back: true, ang };
-      }
-      return { sx: p.sx, sy: p.sy, back: false, ang };
-    });
-    if (frontCount === 0) continue;
-    ctx.moveTo(pts[0].sx, pts[0].sy);
-    const n = pts.length;
-    for (let i = 0; i < n; i += 1) {
-      const curr = pts[i];
-      const next = pts[(i + 1) % n];
-      if (curr.back && next.back) {
-        let dAng = next.ang - curr.ang;
-        while (dAng > Math.PI) dAng -= Math.PI * 2;
-        while (dAng < -Math.PI) dAng += Math.PI * 2;
-        if (Math.abs(dAng) > Math.PI / 4) {
-          const steps = Math.ceil(Math.abs(dAng) / (Math.PI / 6));
-          for (let s = 1; s < steps; s += 1) {
-            const a = curr.ang + (dAng * s) / steps;
-            ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+    // Deep ocean gradient
+    const oceanGrad = ctx.createRadialGradient(cx + globeR * 0.30, cy - globeR * 0.22, globeR * 0.08, cx, cy, globeR * 1.15);
+    if (isDark) {
+      oceanGrad.addColorStop(0, '#1e5f8a');
+      oceanGrad.addColorStop(0.55, '#0c3556');
+      oceanGrad.addColorStop(1, '#061a2e');
+    } else {
+      oceanGrad.addColorStop(0, '#bae6fd');
+      oceanGrad.addColorStop(0.6, '#38bdf8');
+      oceanGrad.addColorStop(1, '#0369a1');
+    }
+    ctx.fillStyle = oceanGrad;
+    ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
+
+    // True 3D spinning continents clipped with a latitude-aligned biome gradient (tropics/desert/ice!)
+    const outerR = globeR * 1.15;
+    ctx.save();
+    ctx.beginPath();
+    for (const poly of GLOBE_CONTINENTS) {
+      let frontCount = 0;
+      const pts = poly.map(([lat, lon]) => {
+        const p = projectTiltedEarth(lat, lon, yaw1A, tiltRad, cx, cy, globeR);
+        const dx = p.sx - cx;
+        const dy = p.sy - cy;
+        const dist = Math.hypot(dx, dy);
+        const ang = dist > 1e-4 ? Math.atan2(dy, dx) : 0;
+        if (p.z > 0) frontCount += 1;
+        if (p.z < 0) {
+          const sc = outerR / Math.max(0.001, dist);
+          return { sx: cx + dx * sc, sy: cy + dy * sc, back: true, ang };
+        }
+        return { sx: p.sx, sy: p.sy, back: false, ang };
+      });
+      if (frontCount === 0) continue;
+      ctx.moveTo(pts[0].sx, pts[0].sy);
+      const n = pts.length;
+      for (let i = 0; i < n; i += 1) {
+        const curr = pts[i];
+        const next = pts[(i + 1) % n];
+        if (curr.back && next.back) {
+          let dAng = next.ang - curr.ang;
+          while (dAng > Math.PI) dAng -= Math.PI * 2;
+          while (dAng < -Math.PI) dAng += Math.PI * 2;
+          if (Math.abs(dAng) > Math.PI / 4) {
+            const steps = Math.ceil(Math.abs(dAng) / (Math.PI / 6));
+            for (let s = 1; s < steps; s += 1) {
+              const a = curr.ang + (dAng * s) / steps;
+              ctx.lineTo(cx + Math.cos(a) * outerR, cy + Math.sin(a) * outerR);
+            }
           }
         }
+        if (i < n - 1) ctx.lineTo(next.sx, next.sy);
       }
-      if (i < n - 1) ctx.lineTo(next.sx, next.sy);
+      ctx.closePath();
     }
-    ctx.closePath();
-  }
-  const poleX = Math.sin(tiltRad) * globeR;
-  const poleY = -Math.cos(tiltRad) * globeR;
-  const bioG = ctx.createLinearGradient(cx - poleX, cy - poleY, cx + poleX, cy + poleY);
-  const iceC = isDark ? 'rgba(226, 232, 240, 0.56)' : 'rgba(241, 245, 249, 0.86)';
-  const tmpC = isDark ? 'rgba(34, 197, 94, 0.34)' : 'rgba(22, 163, 74, 0.42)';
-  const desC = isDark ? 'rgba(217, 119, 6, 0.36)' : 'rgba(234, 179, 8, 0.42)';
-  const eqC = isDark ? 'rgba(16, 185, 129, 0.42)' : 'rgba(5, 150, 105, 0.48)';
-  bioG.addColorStop(0.0, iceC);
-  bioG.addColorStop(0.12, tmpC);
-  bioG.addColorStop(0.30, desC);
-  bioG.addColorStop(0.50, eqC);
-  bioG.addColorStop(0.70, desC);
-  bioG.addColorStop(0.88, tmpC);
-  bioG.addColorStop(1.0, iceC);
-  ctx.fillStyle = bioG;
-  ctx.fill();
-  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.32)' : 'rgba(21, 128, 61, 0.36)';
-  ctx.lineWidth = 0.75;
-  ctx.stroke();
-  ctx.restore();
-
-  // Spinning 3D curved longitude meridians (rotate visibly with yaw1A!)
-  ctx.strokeStyle = isDark ? 'rgba(226,232,240,0.14)' : 'rgba(15,23,42,0.12)';
-  ctx.lineWidth = 0.75;
-  for (let lon = -180; lon < 180; lon += 30) {
-    ctx.beginPath();
-    let pen = false;
-    for (let lat = -85; lat <= 85; lat += 8) {
-      const p = projectTiltedEarth(lat, lon, yaw1A, tiltRad, cx, cy, globeR);
-      if (p.z >= 0) {
-        if (!pen) { ctx.moveTo(p.sx, p.sy); pen = true; }
-        else ctx.lineTo(p.sx, p.sy);
-      } else pen = false;
-    }
+    const poleX = Math.sin(tiltRad) * globeR;
+    const poleY = -Math.cos(tiltRad) * globeR;
+    const bioG = ctx.createLinearGradient(cx - poleX, cy - poleY, cx + poleX, cy + poleY);
+    const iceC = isDark ? 'rgba(226, 232, 240, 0.56)' : 'rgba(241, 245, 249, 0.86)';
+    const tmpC = isDark ? 'rgba(34, 197, 94, 0.34)' : 'rgba(22, 163, 74, 0.42)';
+    const desC = isDark ? 'rgba(217, 119, 6, 0.36)' : 'rgba(234, 179, 8, 0.42)';
+    const eqC = isDark ? 'rgba(16, 185, 129, 0.42)' : 'rgba(5, 150, 105, 0.48)';
+    bioG.addColorStop(0.0, iceC);
+    bioG.addColorStop(0.12, tmpC);
+    bioG.addColorStop(0.30, desC);
+    bioG.addColorStop(0.50, eqC);
+    bioG.addColorStop(0.70, desC);
+    bioG.addColorStop(0.88, tmpC);
+    bioG.addColorStop(1.0, iceC);
+    ctx.fillStyle = bioG;
+    ctx.fill();
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.32)' : 'rgba(21, 128, 61, 0.36)';
+    ctx.lineWidth = 0.75;
     ctx.stroke();
-  }
+    ctx.restore();
 
-  // Rotate inside Earth to draw latitude-aligned climate bands & parallels
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(tiltRad);
-
-  if (state.zoneOverlay === 'koppen') {
-    const bands = [
-      { min: 68, max: 90, color: 'rgba(14, 165, 233, 0.34)', code: 'E' },
-      { min: 48, max: 68, color: 'rgba(99, 102, 241, 0.34)', code: 'D', northOnly: true },
-      { min: 48, max: 68, color: 'rgba(14, 165, 233, 0.14)', code: '', southOnly: true },
-      { min: 32, max: 48, color: 'rgba(132, 204, 22, 0.28)', code: 'C' },
-      { min: 20, max: 32, color: 'rgba(217, 119, 6, 0.32)', code: 'B' },
-      { min: 0, max: 20, color: 'rgba(5, 150, 105, 0.34)', code: 'A' }
-    ];
-    for (const b of bands) {
-      const sides = b.northOnly ? [1] : (b.southOnly ? [-1] : [1, -1]);
-      for (const sgn of sides) {
-        const y1 = -sgn * globeR * Math.sin((b.max * Math.PI) / 180);
-        const y2 = -sgn * globeR * Math.sin((b.min * Math.PI) / 180);
-        ctx.fillStyle = b.color;
-        ctx.fillRect(-globeR, Math.min(y1, y2), globeR * 2, Math.abs(y2 - y1));
+    // Spinning 3D curved longitude meridians (rotate visibly with yaw1A!)
+    ctx.strokeStyle = isDark ? 'rgba(226,232,240,0.14)' : 'rgba(15,23,42,0.12)';
+    ctx.lineWidth = 0.75;
+    for (let lon = -180; lon < 180; lon += 30) {
+      ctx.beginPath();
+      let pen = false;
+      for (let lat = -85; lat <= 85; lat += 8) {
+        const p = projectTiltedEarth(lat, lon, yaw1A, tiltRad, cx, cy, globeR);
+        if (p.z >= 0) {
+          if (!pen) { ctx.moveTo(p.sx, p.sy); pen = true; }
+          else ctx.lineTo(p.sx, p.sy);
+        } else pen = false;
       }
+      ctx.stroke();
     }
-  } else {
-    const zones = getLatitudeZones(tiltDeg);
-    for (const z of zones) {
-      for (const sgn of [1, -1]) {
-        const y1 = -sgn * globeR * Math.sin((z.maxAbsLat * Math.PI) / 180);
-        const y2 = -sgn * globeR * Math.sin((z.minAbsLat * Math.PI) / 180);
-        ctx.fillStyle = z.color;
-        ctx.fillRect(-globeR, Math.min(y1, y2), globeR * 2, Math.abs(y2 - y1));
-      }
-    }
-  }
 
-  // Subtle polar ice caps
-  ctx.fillStyle = isDark ? 'rgba(226, 232, 240, 0.26)' : 'rgba(248, 250, 252, 0.55)';
-  const capY = globeR * Math.sin((74 * Math.PI) / 180);
-  ctx.fillRect(-globeR, -globeR, globeR * 2, globeR - capY);
-  ctx.fillRect(-globeR, capY, globeR * 2, globeR - capY);
-
-  // Equator & key parallels (Tropics & Polar circles move dynamically with axialTiltDeg)
-  const keyLats = [
-    { deg: 0, dash: null, color: isDark ? 'rgba(255,255,255,0.72)' : 'rgba(15,23,42,0.62)', w: 1.4 },
-    { deg: tiltDeg, dash: [4, 3], color: isDark ? 'rgba(251,191,36,0.76)' : 'rgba(217,119,6,0.78)', w: 1.2 },
-    { deg: -tiltDeg, dash: [4, 3], color: isDark ? 'rgba(251,191,36,0.76)' : 'rgba(217,119,6,0.78)', w: 1.2 },
-    { deg: 90 - tiltDeg, dash: [3, 3], color: isDark ? 'rgba(125,211,252,0.74)' : 'rgba(2,132,199,0.76)', w: 1.1 },
-    { deg: -(90 - tiltDeg), dash: [3, 3], color: isDark ? 'rgba(125,211,252,0.74)' : 'rgba(2,132,199,0.76)', w: 1.1 }
-  ];
-  for (const kl of keyLats) {
-    if (Math.abs(kl.deg) < 0.1 && kl.dash) continue;
-    const yy = -globeR * Math.sin((kl.deg * Math.PI) / 180);
+    // Rotate inside Earth to draw latitude-aligned climate bands & parallels
     ctx.save();
-    ctx.strokeStyle = kl.color;
-    ctx.lineWidth = kl.w;
-    if (kl.dash) ctx.setLineDash(kl.dash);
+    ctx.translate(cx, cy);
+    ctx.rotate(tiltRad);
+
+    if (state.zoneOverlay === 'koppen') {
+      const bands = [
+        { min: 68, max: 90, color: 'rgba(14, 165, 233, 0.34)', code: 'E' },
+        { min: 48, max: 68, color: 'rgba(99, 102, 241, 0.34)', code: 'D', northOnly: true },
+        { min: 48, max: 68, color: 'rgba(14, 165, 233, 0.14)', code: '', southOnly: true },
+        { min: 32, max: 48, color: 'rgba(132, 204, 22, 0.28)', code: 'C' },
+        { min: 20, max: 32, color: 'rgba(217, 119, 6, 0.32)', code: 'B' },
+        { min: 0, max: 20, color: 'rgba(5, 150, 105, 0.34)', code: 'A' }
+      ];
+      for (const b of bands) {
+        const sides = b.northOnly ? [1] : (b.southOnly ? [-1] : [1, -1]);
+        for (const sgn of sides) {
+          const y1 = -sgn * globeR * Math.sin((b.max * Math.PI) / 180);
+          const y2 = -sgn * globeR * Math.sin((b.min * Math.PI) / 180);
+          ctx.fillStyle = b.color;
+          ctx.fillRect(-globeR, Math.min(y1, y2), globeR * 2, Math.abs(y2 - y1));
+        }
+      }
+    } else {
+      const zones = getLatitudeZones(tiltDeg);
+      for (const z of zones) {
+        for (const sgn of [1, -1]) {
+          const y1 = -sgn * globeR * Math.sin((z.maxAbsLat * Math.PI) / 180);
+          const y2 = -sgn * globeR * Math.sin((z.minAbsLat * Math.PI) / 180);
+          ctx.fillStyle = z.color;
+          ctx.fillRect(-globeR, Math.min(y1, y2), globeR * 2, Math.abs(y2 - y1));
+        }
+      }
+    }
+
+    // Subtle polar ice caps
+    ctx.fillStyle = isDark ? 'rgba(226, 232, 240, 0.26)' : 'rgba(248, 250, 252, 0.55)';
+    const capY = globeR * Math.sin((74 * Math.PI) / 180);
+    ctx.fillRect(-globeR, -globeR, globeR * 2, globeR - capY);
+    ctx.fillRect(-globeR, capY, globeR * 2, globeR - capY);
+
+    // Equator & key parallels (Tropics & Polar circles move dynamically with axialTiltDeg)
+    const keyLats = [
+      { deg: 0, dash: null, color: isDark ? 'rgba(255,255,255,0.72)' : 'rgba(15,23,42,0.62)', w: 1.4 },
+      { deg: tiltDeg, dash: [4, 3], color: isDark ? 'rgba(251,191,36,0.76)' : 'rgba(217,119,6,0.78)', w: 1.2 },
+      { deg: -tiltDeg, dash: [4, 3], color: isDark ? 'rgba(251,191,36,0.76)' : 'rgba(217,119,6,0.78)', w: 1.2 },
+      { deg: 90 - tiltDeg, dash: [3, 3], color: isDark ? 'rgba(125,211,252,0.74)' : 'rgba(2,132,199,0.76)', w: 1.1 },
+      { deg: -(90 - tiltDeg), dash: [3, 3], color: isDark ? 'rgba(125,211,252,0.74)' : 'rgba(2,132,199,0.76)', w: 1.1 }
+    ];
+    for (const kl of keyLats) {
+      if (Math.abs(kl.deg) < 0.1 && kl.dash) continue;
+      const yy = -globeR * Math.sin((kl.deg * Math.PI) / 180);
+      ctx.save();
+      ctx.strokeStyle = kl.color;
+      ctx.lineWidth = kl.w;
+      if (kl.dash) ctx.setLineDash(kl.dash);
+      ctx.beginPath();
+      ctx.moveTo(-globeR, yy);
+      ctx.lineTo(globeR, yy);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore(); // end tilt rotate
+
+    // Soft twilight day/night terminator gradient (smooth transition instead of hard seam!)
+    const termGrad = ctx.createLinearGradient(cx - globeR * 0.22, cy, cx + globeR * 0.16, cy);
+    if (isDark) {
+      termGrad.addColorStop(0, 'rgba(2, 6, 18, 0.72)');
+      termGrad.addColorStop(0.55, 'rgba(2, 6, 18, 0.34)');
+      termGrad.addColorStop(1, 'rgba(2, 6, 18, 0)');
+    } else {
+      termGrad.addColorStop(0, 'rgba(15, 23, 42, 0.42)');
+      termGrad.addColorStop(0.55, 'rgba(15, 23, 42, 0.16)');
+      termGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    }
+    ctx.fillStyle = termGrad;
+    ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
+
+    // Subtle amber dawn/dusk sheen along terminator
+    const duskGrad = ctx.createLinearGradient(cx - globeR * 0.06, cy, cx + globeR * 0.08, cy);
+    duskGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
+    duskGrad.addColorStop(0.5, isDark ? 'rgba(251, 146, 60, 0.12)' : 'rgba(251, 146, 60, 0.10)');
+    duskGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+    ctx.fillStyle = duskGrad;
+    ctx.fillRect(cx - globeR * 0.08, cy - globeR, globeR * 0.18, globeR * 2);
+
+    // 3D spherical rim highlight on sunlit limb
+    const sphereShade = ctx.createRadialGradient(cx + globeR * 0.46, cy - globeR * 0.18, globeR * 0.08, cx, cy, globeR * 1.05);
+    sphereShade.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
+    sphereShade.addColorStop(0.55, 'rgba(15, 23, 42, 0.02)');
+    sphereShade.addColorStop(1, isDark ? 'rgba(2, 6, 23, 0.40)' : 'rgba(15, 23, 42, 0.16)');
+    ctx.fillStyle = sphereShade;
+    ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
+
+    ctx.restore(); // end clip
+
+    // Outer globe rim
+    ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.56)' : 'rgba(2, 132, 199, 0.56)';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(-globeR, yy);
-    ctx.lineTo(globeR, yy);
+    ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
-  ctx.restore(); // end tilt rotate
-
-  // Soft twilight day/night terminator gradient (smooth transition instead of hard seam!)
-  const termGrad = ctx.createLinearGradient(cx - globeR * 0.22, cy, cx + globeR * 0.16, cy);
-  if (isDark) {
-    termGrad.addColorStop(0, 'rgba(2, 6, 18, 0.72)');
-    termGrad.addColorStop(0.55, 'rgba(2, 6, 18, 0.34)');
-    termGrad.addColorStop(1, 'rgba(2, 6, 18, 0)');
-  } else {
-    termGrad.addColorStop(0, 'rgba(15, 23, 42, 0.42)');
-    termGrad.addColorStop(0.55, 'rgba(15, 23, 42, 0.16)');
-    termGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-  }
-  ctx.fillStyle = termGrad;
-  ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
-
-  // Subtle amber dawn/dusk sheen along terminator
-  const duskGrad = ctx.createLinearGradient(cx - globeR * 0.06, cy, cx + globeR * 0.08, cy);
-  duskGrad.addColorStop(0, 'rgba(251, 146, 60, 0)');
-  duskGrad.addColorStop(0.5, isDark ? 'rgba(251, 146, 60, 0.12)' : 'rgba(251, 146, 60, 0.10)');
-  duskGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-  ctx.fillStyle = duskGrad;
-  ctx.fillRect(cx - globeR * 0.08, cy - globeR, globeR * 0.18, globeR * 2);
-
-  // 3D spherical rim highlight on sunlit limb
-  const sphereShade = ctx.createRadialGradient(cx + globeR * 0.46, cy - globeR * 0.18, globeR * 0.08, cx, cy, globeR * 1.05);
-  sphereShade.addColorStop(0, 'rgba(255, 255, 255, 0.20)');
-  sphereShade.addColorStop(0.55, 'rgba(15, 23, 42, 0.02)');
-  sphereShade.addColorStop(1, isDark ? 'rgba(2, 6, 23, 0.40)' : 'rgba(15, 23, 42, 0.16)');
-  ctx.fillStyle = sphereShade;
-  ctx.fillRect(cx - globeR, cy - globeR, globeR * 2, globeR * 2);
-
-  ctx.restore(); // end clip
-
-  // Outer globe rim
-  ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.56)' : 'rgba(2, 132, 199, 0.56)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.restore();
 
   // Tilted Earth rotation axis + West -> East spin arrow around North Pole
   const axLen = globeR * 1.24;

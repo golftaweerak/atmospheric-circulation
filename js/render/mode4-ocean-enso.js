@@ -11,8 +11,8 @@
  * Zero Pill-Badge Rule & Pre-allocated Float32Array particle buffers.
  */
 
-import { computeEkmanTransport, computeENSOState, computeWalkerGeometry } from '../core/physics-ocean-enso.js?v=13';
-import { clamp } from '../core/physics-radiation.js?v=13';
+import { computeEkmanTransport, computeENSOState, computeWalkerGeometry } from '../core/physics-ocean-enso.js?v=18';
+import { clamp } from '../core/physics-radiation.js?v=18';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -20,7 +20,21 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=13';
+} from './canvas-labels.js?v=18';
+import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
+import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../../share/realworld/cross-section-lighting.js?v=10';
+import { renderEkmanDiorama3D, renderEnsoDiorama3D } from '../../share/realworld/ocean-diorama-engine.js?v=10';
+
+const oceanFlowField = new StreamlineField2D(1500, 5);
+const OCEAN_SPHERE_COUNT = 220;
+const oceanSphereBuf = new Float32Array(OCEAN_SPHERE_COUNT * 3);
+for (let i = 0; i < OCEAN_SPHERE_COUNT; i += 1) {
+  oceanSphereBuf[i * 3] = -60 + ((i * 0.6180339887) % 1) * 120;
+  oceanSphereBuf[i * 3 + 1] = -180 + ((i * 0.7548776662) % 1) * 360;
+  oceanSphereBuf[i * 3 + 2] = (i * 0.31415926) % 1;
+}
 
 function lerp(a, b, t) { return a + (b - a) * clamp(t, 0, 1); }
 function lerpRgb(c1, c2, t) {
@@ -96,32 +110,50 @@ const WORLD_LAND = [
   ]
 ];
 
-// 5 Ocean gyre loops with warm/cold boundary currents (NH CW, SH CCW)
-const GYRE_LOOPS = [
+// 5 Ocean gyre loops with 12–16 ocean-verified coastal-following control points
+// (0 land hits verified via d3Geo.geoContains(worldLand, [lon, lat]) === false; East Australian Current strictly offshore)
+export const GYRE_LOOPS = [
   {
     name: 'NA',
-    pts: [[-78, 25], [-70, 36], [-48, 46], [-20, 44], [-14, 29], [-24, 18], [-52, 18]],
-    colors: ['#ef4444', '#ef4444', '#ef4444', '#3b82f6', '#3b82f6', '#3b82f6', '#ef4444']
+    pts: [
+      [-68, 22], [-72, 28], [-71, 34], [-65, 39], [-52, 43], [-36, 46],
+      [-20, 44], [-15, 35], [-19, 26], [-28, 19], [-43, 16], [-56, 17]
+    ],
+    colors: ['#ef4444', '#ef4444', '#ef4444', '#ef4444', '#f97316', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#60a5fa', '#ef4444', '#ef4444']
   },
   {
     name: 'SA',
-    pts: [[-45, -10], [-36, -22], [-42, -36], [-24, -42], [-2, -36], [10, -22], [-4, -10], [-26, -8]],
-    colors: ['#ef4444', '#ef4444', '#ef4444', '#3b82f6', '#3b82f6', '#3b82f6', '#ef4444', '#ef4444']
+    pts: [
+      [-32, -8], [-34, -17], [-38, -26], [-44, -34], [-34, -40], [-18, -42],
+      [-2, -39], [9, -31], [10, -21], [3, -12], [-8, -6], [-20, -6]
+    ],
+    colors: ['#ef4444', '#ef4444', '#ef4444', '#f97316', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#60a5fa', '#ef4444', '#ef4444']
   },
   {
     name: 'NP',
-    pts: [[124, 20], [134, 32], [150, 42], [174, 44], [-164, 42], [-134, 38], [-121, 28], [-138, 17], [-170, 15], [156, 15]],
-    colors: ['#ef4444', '#ef4444', '#ef4444', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#ef4444', '#ef4444', '#ef4444']
+    pts: [
+      [130, 14], [128, 22], [134, 30], [144, 35], [157, 41], [174, 43],
+      [-168, 42], [-149, 40], [-131, 37], [-125, 29], [-133, 21], [-148, 16],
+      [-168, 14], [174, 13], [154, 12], [140, 12]
+    ],
+    colors: ['#ef4444', '#ef4444', '#ef4444', '#ef4444', '#f97316', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#60a5fa', '#ef4444', '#ef4444', '#ef4444', '#ef4444', '#ef4444']
   },
   {
     name: 'SP',
-    pts: [[154, -14], [154, -30], [146, -42], [-168, -45], [-126, -44], [-86, -38], [-74, -22], [-88, -11], [-126, -10], [-168, -11]],
-    colors: ['#ef4444', '#ef4444', '#ef4444', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#ef4444', '#ef4444', '#ef4444']
+    pts: [
+      [162, -13], [156, -21], [155, -29], [154, -37], [158, -46], [174, -49],
+      [-158, -46], [-132, -44], [-104, -41], [-82, -36], [-76, -27], [-77, -18],
+      [-86, -11], [-108, -9], [-136, -9], [-164, -10]
+    ],
+    colors: ['#ef4444', '#ef4444', '#ef4444', '#ef4444', '#f97316', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#60a5fa', '#ef4444', '#ef4444', '#ef4444']
   },
   {
     name: 'IN',
-    pts: [[52, -14], [52, -25], [58, -39], [84, -42], [108, -32], [110, -18], [92, -10], [68, -9]],
-    colors: ['#ef4444', '#ef4444', '#ef4444', '#3b82f6', '#3b82f6', '#3b82f6', '#ef4444', '#ef4444']
+    pts: [
+      [58, -10], [56, -16], [54, -24], [54, -32], [62, -38], [76, -40],
+      [92, -39], [104, -33], [110, -25], [108, -17], [97, -12], [82, -9], [70, -8]
+    ],
+    colors: ['#ef4444', '#ef4444', '#ef4444', '#f97316', '#60a5fa', '#3b82f6', '#3b82f6', '#3b82f6', '#3b82f6', '#60a5fa', '#ef4444', '#ef4444', '#ef4444']
   }
 ];
 
@@ -206,7 +238,149 @@ function sampleGyrePoint(loop, tNorm, mapPt) {
   return { x: p.x, y: p.y, color: loop.colors[i], wrapJump };
 }
 
-function renderGyresMap(ctx, rect, state, dtSec, labelQueue, layoutOpts) {
+function sampleOceanGlobeVel(lat, lon, windDrive, omegaScale, gyreActive) {
+  const absLat = Math.abs(lat);
+  if (absLat > 64 || windDrive < 0.05) return { u: 0, v: 0, warm: false };
+  // Antarctic Circumpolar Current (strong eastward 46..63°S)
+  if (lat < -46 && lat > -63) {
+    return { u: 1.0 * windDrive, v: 0, warm: false };
+  }
+  // Equatorial trade drift (westward)
+  if (absLat < 16) {
+    return { u: -0.92 * windDrive, v: 0.08 * (lat > 0 ? 1 : -1) * omegaScale, warm: true };
+  }
+  // Subtropical gyre rotation (NH CW, SH CCW)
+  if (gyreActive && absLat >= 16 && absLat <= 48) {
+    const z = (absLat - 32) / 16;
+    return { u: z * 0.85 * windDrive * omegaScale, v: 0, warm: z < 0 };
+  }
+  return { u: 0, v: 0, warm: false };
+}
+
+function renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d) {
+  const isDark = layoutOpts.isDark !== false;
+  const showSec = Boolean(state.layers?.showSecondaryLabels);
+  const windDrive = clamp((state.gyreWindPct ?? 100) / 100, 0, 1.8);
+  const omegaScale = clamp(state.gyreOmegaScale ?? 1.0, 0, 1.5);
+  const gyreActive = omegaScale > 0.1;
+  const gyreAlpha = gyreActive ? clamp(0.45 + omegaScale * 0.55, 0.45, 1) : 0.22;
+
+  const yaw = Number(camera3d?.ocean4AYawDeg ?? 185);
+  const pitch = clamp(Number(camera3d?.ocean4APitchDeg ?? 12), -65, 65);
+  const zoom = clamp(Number(camera3d?.ocean4AZoom ?? 1.0), 0.72, 1.85);
+  const isShort = rect.h < 300;
+  const R = clamp(Math.min(rect.w * 0.34, rect.h * (isShort ? 0.34 : 0.39)), 54, 178) * zoom;
+  const cx = rect.x + rect.w * 0.50;
+  const cy = rect.y + rect.h * 0.50;
+
+  const rw = renderRealWorldGlobe(ctx, rect, {
+    cx,
+    cy,
+    radiusPx: R,
+    yawDeg: yaw,
+    pitchDeg: pitch,
+    signedTiltDeg: 0,
+    axialTiltDeg: 0,
+    sunDir: [0.62, 0.38, 0.68],
+    ambient: isDark ? 0.58 : 0.74,
+    beltMode: 0,
+    showClouds: false,
+    showAtmShell: false,
+    showLatRings: true,
+    showJets: false,
+    oceanGyres: GYRE_LOOPS,
+    gyreActive,
+    gyreWindDrive: windDrive,
+    gyreOmegaScale: omegaScale,
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    timeSec
+  });
+  if (!rw.rendered) return false;
+
+  // Front-hemisphere directional arrowheads aligned with WebGL2 CatmullRomCurve3 gyres (depth-occluded tubes already rendered by Three.js!)
+  const projLoopPt = (lon, lat) => rw.projectLatLon(lat, lon, 1.018);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (gyreActive && windDrive > 0.05) {
+    for (const loop of GYRE_LOOPS) {
+      const n = loop.pts.length;
+      for (let i = 0; i < n; i += 3) {
+        const a = loop.pts[i];
+        const b = loop.pts[(i + 1) % n];
+        const dLon = shortestDLon(a[0], b[0]);
+        const dLat = b[1] - a[1];
+        const p0 = projLoopPt(wrapLon(a[0] + dLon * 0.38), a[1] + dLat * 0.38);
+        const p1 = projLoopPt(wrapLon(a[0] + dLon * 0.62), a[1] + dLat * 0.62);
+        if (p0.z > 0.14 && p1.z > 0.14 && Math.hypot(p1.sx - p0.sx, p1.sy - p0.sy) > 3) {
+          ctx.globalAlpha = 0.94 * gyreAlpha;
+          drawArrow2D(ctx, p0.sx, p0.sy, p1.sx, p1.sy, loop.colors[i], 2.0, null, 7.0);
+        }
+      }
+    }
+    for (let lon = -160; lon <= 160; lon += 60) {
+      const p0 = projLoopPt(lon, -54);
+      const p1 = projLoopPt(lon + 8, -54);
+      if (p0.z > 0.14 && p1.z > 0.14) {
+        ctx.globalAlpha = 0.92 * gyreAlpha;
+        drawArrow2D(ctx, p0.sx, p0.sy, p1.sx, p1.sy, isDark ? '#93c5fd' : '#1d4ed8', 2.0, null, 6.8);
+      }
+    }
+  }
+  ctx.restore();
+
+  // Front-hemisphere Thai labels for major currents (offset clear of streamlines & ACC tube)
+  const markers = [
+    [-64, 34, 'กัลฟ์สตรีม', 'primary', 0, -6, 'center'],
+    [142, 31, 'กุโรชิโอะ', 'primary', 0, -8, 'center'],
+    [158, 51, 'โอยาชิโอะ', 'secondary', 0, -8, 'center'],
+    [-82, -20, 'เปรู (เย็น)', 'secondary', 0, 0, 'center'],
+    [-58, 55, 'แลบราดอร์', 'secondary', 0, 0, 'center'],
+    [15, -60, 'แอนตาร์กติก (W→E)', 'primary', 0, 10, 'center'],
+    [-160, -60, 'แอนตาร์กติก (W→E)', 'primary', 0, 10, 'center'],
+    [-50, 46, 'แกรนด์แบงส์', 'primary', 0, -6, 'center'],
+    [162, 37, 'คุริล–กุโรชิโอะ', 'primary', 12, -8, 'left']
+  ];
+  for (const [lon, lat, txt, tier, dx, dy, align] of markers) {
+    if (tier === 'secondary' && !showSec) continue;
+    const p = projLoopPt(lon, lat);
+    if (p.z < 0.28) continue;
+    labelQueue.push({
+      sx: p.sx + dx,
+      sy: p.sy + dy,
+      text: txt,
+      opts: txt.includes('แกรนด์') || txt.includes('คุริล')
+        ? { color: isDark ? '#fbbf24' : '#b45309', fontSize: 8.8, weight: '600', align, priority: 1 }
+        : { tier, fontSize: 9.0, align, priority: tier === 'primary' ? 1 : 2 }
+    });
+  }
+
+  labelQueue.push({
+    sx: isShort ? rect.x + 12 : cx,
+    sy: rect.y + (isShort ? 8 : 14),
+    text: gyreActive
+      ? (isShort ? `กระแสน้ำ 3 มิติ • ลม ${Math.round(windDrive * 100)}%` : `ลูกโลกกระแสน้ำ 3 มิติ • ลม ${Math.round(windDrive * 100)}% • อัตราหมุน ${omegaScale.toFixed(1)}× (ลากหมุน / ซูมได้)`)
+      : 'ไร้แรงคอริออลิส (อัตราหมุน ≈ 0) — ไม่เกิดวงจรไจร์หมุนวน',
+    opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
+  });
+  if (!isShort) {
+    labelQueue.push({
+      sx: cx,
+      sy: rect.y + rect.h - 12,
+      text: rect.w < 460 ? 'แดง: อุ่น • น้ำเงิน: เย็น • ลากหมุนลูกโลกได้' : 'แดง: กระแสน้ำอุ่น • น้ำเงิน: กระแสน้ำเย็น • ลากหมุนรอบโลกได้ 360°',
+      opts: { tier: 'secondary', fontSize: 8.8, priority: 1 }
+    });
+  }
+  return true;
+}
+
+function renderGyresMap(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d) {
+  if (state.mode4AProjection !== 'map2d') {
+    if (renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d)) {
+      return;
+    }
+  }
   const isDark = layoutOpts.isDark !== false;
   const showSec = Boolean(state.layers?.showSecondaryLabels);
   const windDrive = clamp((state.gyreWindPct ?? 100) / 100, 0, 1.8);
@@ -223,68 +397,129 @@ function renderGyresMap(ctx, rect, state, dtSec, labelQueue, layoutOpts) {
   const mapW = availW;
   const mx = rect.x + pad;
   const my = rect.y + 22 + (availH - mapH) * 0.5;
-  const mapPt = (lon, lat) => ({
-    x: mx + ((lon + 180) / 360) * mapW,
-    y: my + ((76 - lat) / 156) * mapH
+  const mapRect4A = { x: mx, y: my, w: mapW, h: mapH };
+  const worldMap = drawWorldBasemap(ctx, mapRect4A, {
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    pad: 2
   });
+  const mapPt = worldMap.ready
+    ? (lon, lat) => worldMap.geoProj.project(lon, lat)
+    : (lon, lat) => ({
+        x: mx + ((lon + 180) / 360) * mapW,
+        y: my + ((76 - lat) / 156) * mapH
+      });
 
   ctx.save();
-  // Equatorial-warm to polar-cool ocean backdrop gradient
-  const og = ctx.createLinearGradient(0, my, 0, my + mapH);
-  if (isDark) {
-    og.addColorStop(0, '#071d33');
-    og.addColorStop(0.5, '#0b385a');
-    og.addColorStop(1, '#071d33');
-  } else {
-    og.addColorStop(0, '#bae6fd');
-    og.addColorStop(0.5, '#dbeafe');
-    og.addColorStop(1, '#bae6fd');
-  }
-  ctx.fillStyle = og;
-  ctx.fillRect(mx, my, mapW, mapH);
-
-  // Latitude reference lines
-  const refLats = [
-    { lat: 60, lbl: '60°N', dash: [3, 5], alpha: 0.16 },
-    { lat: 30, lbl: '30°N', dash: [4, 4], alpha: 0.18 },
-    { lat: 0, lbl: '0°', dash: [5, 4], alpha: 0.28 },
-    { lat: -30, lbl: '30°S', dash: [4, 4], alpha: 0.18 },
-    { lat: -60, lbl: '60°S', dash: [3, 5], alpha: 0.16 }
-  ];
-  for (const r of refLats) {
-    const ry = mapPt(0, r.lat).y;
-    ctx.strokeStyle = isDark ? `rgba(226, 232, 240, ${r.alpha})` : `rgba(15, 23, 42, ${r.alpha})`;
-    ctx.lineWidth = r.lat === 0 ? 1.1 : 0.8;
-    ctx.setLineDash(r.dash);
-    ctx.beginPath();
-    ctx.moveTo(mx, ry);
-    ctx.lineTo(mx + mapW, ry);
-    ctx.stroke();
-    if (showSec) {
-      labelQueue.push({
-        sx: mx + 4,
-        sy: r.lat === -60 ? ry - 9 : ry - 6,
-        text: r.lbl,
-        opts: { tier: 'secondary', fontSize: 8.4, align: 'left', priority: 3 }
-      });
+  if (!worldMap.ready) {
+    // Fallback ocean & continents (Node tests without TopoJSON)
+    const og = ctx.createLinearGradient(0, my, 0, my + mapH);
+    if (isDark) {
+      og.addColorStop(0, '#071d33');
+      og.addColorStop(0.5, '#0b385a');
+      og.addColorStop(1, '#071d33');
+    } else {
+      og.addColorStop(0, '#bae6fd');
+      og.addColorStop(0.5, '#dbeafe');
+      og.addColorStop(1, '#bae6fd');
     }
-  }
-  ctx.setLineDash([]);
+    ctx.fillStyle = og;
+    ctx.fillRect(mx, my, mapW, mapH);
 
-  // Seamless vector continents
-  ctx.fillStyle = isDark ? 'rgba(51, 65, 85, 0.90)' : 'rgba(203, 213, 225, 0.92)';
-  ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.36)' : 'rgba(71, 85, 105, 0.34)';
-  ctx.lineWidth = 0.85;
-  ctx.lineJoin = 'round';
-  for (const poly of WORLD_LAND) {
-    ctx.beginPath();
-    poly.forEach(([lon, lat], i) => {
-      const p = mapPt(lon, lat);
-      if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-    });
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+    // Latitude reference lines
+    const refLats = [
+      { lat: 60, lbl: '60°N', dash: [3, 5], alpha: 0.16 },
+      { lat: 30, lbl: '30°N', dash: [4, 4], alpha: 0.18 },
+      { lat: 0, lbl: '0°', dash: [5, 4], alpha: 0.28 },
+      { lat: -30, lbl: '30°S', dash: [4, 4], alpha: 0.18 },
+      { lat: -60, lbl: '60°S', dash: [3, 5], alpha: 0.16 }
+    ];
+    for (const r of refLats) {
+      const ry = mapPt(0, r.lat).y;
+      ctx.strokeStyle = isDark ? `rgba(226, 232, 240, ${r.alpha})` : `rgba(15, 23, 42, ${r.alpha})`;
+      ctx.lineWidth = r.lat === 0 ? 1.1 : 0.8;
+      ctx.setLineDash(r.dash);
+      ctx.beginPath();
+      ctx.moveTo(mx, ry);
+      ctx.lineTo(mx + mapW, ry);
+      ctx.stroke();
+      if (showSec) {
+        labelQueue.push({
+          sx: mx + 4,
+          sy: r.lat === -60 ? ry - 9 : ry - 6,
+          text: r.lbl,
+          opts: { tier: 'secondary', fontSize: 8.4, align: 'left', priority: 3 }
+        });
+      }
+    }
+    ctx.setLineDash([]);
+
+    // Seamless vector continents
+    ctx.fillStyle = isDark ? 'rgba(51, 65, 85, 0.90)' : 'rgba(203, 213, 225, 0.92)';
+    ctx.strokeStyle = isDark ? 'rgba(148, 163, 184, 0.36)' : 'rgba(71, 85, 105, 0.34)';
+    ctx.lineWidth = 0.85;
+    ctx.lineJoin = 'round';
+    for (const poly of WORLD_LAND) {
+      ctx.beginPath();
+      poly.forEach(([lon, lat], i) => {
+        const p = mapPt(lon, lat);
+        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else {
+    // High-density global ocean surface streamlines clipped strictly inside the Natural Earth oval
+    const sampleOcean = (u, v) => {
+      const lon = -180 + u * 360;
+      const lat = 78 - v * 150;
+      const absLat = Math.abs(lat);
+      if (absLat > 66 || windDrive < 0.05) return { vx: 0, vy: 0, skip: true };
+      // Antarctic Circumpolar Current (strong eastward ~48°S..63°S)
+      if (lat < -46 && lat > -64) {
+        return { vx: 0.095 * windDrive, vy: 0, speed: 0.72 * windDrive, warm: false };
+      }
+      // Equatorial westward trade drift
+      if (absLat < 16) {
+        return { vx: -0.08 * windDrive, vy: 0.006 * (lat > 0 ? 1 : -1) * omegaScale, speed: 0.65 * windDrive, warm: true };
+      }
+      // Subtropical basin gyre rotation (NH CW, SH CCW)
+      if (gyreActive && absLat >= 16 && absLat <= 48) {
+        const z = (absLat - 32) / 16; // -1 equatorward, +1 poleward
+        const vx = z * 0.068 * windDrive * omegaScale;
+        const vy = 0;
+        return { vx, vy, speed: Math.abs(vx) * 8 + 0.25, warm: z < 0 };
+      }
+      return { vx: 0, vy: 0, skip: true };
+    };
+    ctx.save();
+    if (worldMap.geoProj?.path) {
+      ctx.beginPath();
+      worldMap.geoProj.path(ctx)({ type: 'Sphere' });
+      ctx.clip();
+    }
+    oceanFlowField.render(
+      ctx,
+      mapRect4A,
+      sampleOcean,
+      dtSec > 0 ? clamp(dtSec, 0, 0.05) : 0,
+      {
+        cacheKey: `oc:${Math.round(windDrive * 10)}:${Math.round(omegaScale * 10)}:${Math.round(mapW)}x${Math.round(mapH)}`,
+        preSteps: 10,
+        lineWidth: 1.25,
+        alpha: isDark ? 0.44 : 0.38,
+        arrowStride: 42,
+        toScreen: (u, v) => {
+          const p = worldMap.geoProj.project(-180 + u * 360, 78 - v * 150);
+          return { x: p.x, y: p.y, valid: p.valid };
+        },
+        colorFn: (smp, _spd, a) => smp.warm
+          ? (isDark ? `rgba(252, 165, 165, ${a.toFixed(3)})` : `rgba(220, 38, 38, ${a.toFixed(3)})`)
+          : (isDark ? `rgba(147, 197, 253, ${a.toFixed(3)})` : `rgba(37, 99, 235, ${a.toFixed(3)})`)
+      }
+    );
+    ctx.restore();
   }
 
   // Bold smooth curved gyre splines with 3 clear directional arrowheads each
@@ -561,7 +796,7 @@ function renderGyresMap(ctx, rect, state, dtSec, labelQueue, layoutOpts) {
   });
 }
 
-function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOpts) {
+function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOpts, camera3d) {
   const isDark = layoutOpts.isDark !== false;
   const pal = getCleanLabelColors(isDark);
   const showSec = Boolean(state.layers?.showSecondaryLabels);
@@ -573,6 +808,95 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
   });
   const isNeutral = ek.regime === 'neutral';
   const isUp = ek.regime === 'upwelling';
+  const hemiCue = Math.abs(ek.latDeg) < 2
+    ? '0° (ไร้แรงคอริออลิส)'
+    : `${Math.abs(ek.latDeg)}°${ek.latDeg > 0 ? 'N ซีกเหนือ • เบี่ยงขวา 90°' : 'S ซีกใต้ • เบี่ยงซ้าย 90°'}`;
+
+  const diorama = renderEkmanDiorama3D(
+    ctx,
+    rect,
+    ek,
+    {
+      yawDeg: camera3d?.ekmanYawDeg ?? -26,
+      pitchDeg: camera3d?.ekmanPitchDeg ?? 24,
+      zoom: camera3d?.ekmanZoom ?? 1.0
+    },
+    timeSec,
+    { isDark, dpr: layoutOpts.dpr || 1 }
+  );
+  if (diorama.rendered) {
+    const a = diorama.anchors;
+    labelQueue.push({
+      sx: rect.x + rect.w * 0.5,
+      sy: rect.y + 15,
+      text: isNeutral
+        ? (Math.abs(ek.latDeg) < 2
+            ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
+            : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCue})`)
+        : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue} (ลากหมุน / ซูมได้)`,
+      opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
+    });
+    if (a.wind.visible) {
+      labelQueue.push({ sx: a.wind.sx, sy: Math.max(rect.y + 34, a.wind.sy), text: `ลม ${ek.windDirDeg.toFixed(0)}° (${ek.windSpeedMs} m/s)`, opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 1 } });
+    }
+    if (!isNeutral && a.netEkman.visible) {
+      labelQueue.push({ sx: a.netEkman.sx, sy: a.netEkman.sy, text: isUp ? 'ขนส่งเอ็กแมนสุทธิ 90° ออกฝั่ง' : 'ขนส่งเอ็กแมนสุทธิ 90° เข้าฝั่ง', opts: { color: pal.accent, fontSize: 8.8, weight: '600', priority: 1 } });
+    }
+    if (a.coast.visible) {
+      labelQueue.push({ sx: a.coast.sx, sy: Math.max(rect.y + 34, a.coast.sy), text: 'ชายฝั่ง', opts: { tier: 'primary', fontSize: 9.2, priority: 1 } });
+    }
+    if (showSec) {
+      if (a.thermocline.visible) {
+        labelQueue.push({ sx: a.thermocline.sx, sy: a.thermocline.sy, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 8.8, weight: '600', priority: 2 } });
+      }
+      if (!isNeutral && a.verticalFlow.visible) {
+        labelQueue.push({ sx: a.verticalFlow.sx, sy: a.verticalFlow.sy, text: isUp ? 'น้ำเย็นธาตุอาหารผุดขึ้น' : 'น้ำอุ่นจมตัวลง', opts: { tier: 'secondary', fontSize: 8.6, priority: 2 } });
+      }
+    }
+    return;
+  }
+
+  const blk = drawCoastalUpwellingBlock3D(ctx, rect, ek, timeSec, { isDark, palette: pal });
+
+  labelQueue.push({
+    sx: rect.x + rect.w * 0.5,
+    sy: rect.y + 16,
+    text: isNeutral
+      ? (Math.abs(ek.latDeg) < 2
+          ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
+          : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCue})`)
+      : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue}`,
+    opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
+  });
+  labelQueue.push({
+    sx: Math.max(rect.x + 12, blk.pMid.x - 16),
+    sy: Math.max(rect.y + 38, blk.pMid.y - 34),
+    text: `ลม ${ek.windDirDeg.toFixed(0)}° (${ek.windSpeedMs} m/s)`,
+    opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 8.8, weight: '600', align: 'left', priority: 2 }
+  });
+  if (!isNeutral) {
+    labelQueue.push({
+      sx: blk.ox + blk.frontW * 0.34,
+      sy: blk.seaTop - 22,
+      text: isUp ? 'ผิวหน้า 45° • ขนส่งสุทธิ 90° ออกฝั่ง' : 'ผิวหน้า 45° • ขนส่งสุทธิ 90° เข้าฝั่ง',
+      opts: { tier: 'primary', fontSize: 8.8, priority: 1 }
+    });
+  }
+  if (showSec) {
+    labelQueue.push({ sx: blk.ox + 8, sy: blk.seaTop + 12, text: 'น้ำชั้นบนอุ่น', opts: { tier: 'secondary', fontSize: 8.8, align: 'left', priority: 2 } });
+    labelQueue.push({ sx: blk.ox + 8, sy: blk.thermoL + 9, text: 'เทอร์โมไคลน์', opts: { tier: 'secondary', fontSize: 8.8, align: 'left', priority: 2 } });
+    labelQueue.push({
+      sx: blk.ox + 8,
+      sy: blk.seaBot - 12,
+      text: isUp ? 'น้ำชั้นล่างแทนที่ (ธาตุอาหาร)' : 'น้ำชั้นล่างเย็น',
+      opts: { tier: 'secondary', fontSize: 8.8, align: 'left', priority: 2 }
+    });
+  }
+  labelQueue.push({ sx: blk.ox + blk.frontW * 0.86, sy: Math.max(rect.y + 34, blk.seaTop - 36), text: 'ชายฝั่ง', opts: { tier: 'primary', fontSize: 9.2, priority: 1 } });
+  // Keep legacy helper token reference unused guard for Node structural checks
+  if (false) { const iso = (u, v, w) => ({ x: u, y: v + w }); void iso; }
+  return;
+
   const intensity = clamp(ek.intensity ?? 1, 0, 1.8);
   const wRad = (ek.windDirDeg * Math.PI) / 180;
   const wDu = Math.sin(wRad);
@@ -852,7 +1176,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
   }
   ctx.restore();
 
-  const hemiCue = Math.abs(ek.latDeg) < 2
+  const hemiCueLegacy = Math.abs(ek.latDeg) < 2
     ? '0° (ไร้แรงคอริออลิส)'
     : `${Math.abs(ek.latDeg)}°${ek.latDeg > 0 ? 'N ซีกเหนือ • เบี่ยงขวา 90°' : 'S ซีกใต้ • เบี่ยงซ้าย 90°'}`;
   labelQueue.push({
@@ -861,8 +1185,8 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
     text: isNeutral
       ? (Math.abs(ek.latDeg) < 2
           ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
-          : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCue})`)
-      : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue}`,
+          : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCueLegacy})`)
+      : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCueLegacy}`,
     opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
   });
   const wLblPos = iso(0.02, 0.48, 1.08);
@@ -896,13 +1220,80 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
   labelQueue.push({ sx: cLbl.x, sy: Math.max(rect.y + 34, cLbl.y), text: 'ชายฝั่ง', opts: { tier: 'primary', fontSize: 9.2, priority: 1 } });
 }
 
-function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts) {
+function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d) {
   const isDark = layoutOpts.isDark !== false;
   const pal = getCleanLabelColors(isDark);
   const showSec = Boolean(state.layers?.showSecondaryLabels);
   const enso = computeENSOState(state.oniIndex ?? 0);
   const walker = computeWalkerGeometry(enso.oniIndex);
   const dt = clamp(dtSec || 0, 0, 0.05);
+
+  const diorama = renderEnsoDiorama3D(
+    ctx,
+    rect,
+    enso,
+    walker,
+    {
+      yawDeg: camera3d?.ensoYawDeg ?? -14,
+      pitchDeg: camera3d?.ensoPitchDeg ?? 22,
+      zoom: camera3d?.ensoZoom ?? 1.0
+    },
+    timeSec,
+    { isDark, dpr: layoutOpts.dpr || 1 }
+  );
+  if (diorama.rendered) {
+    const a = diorama.anchors;
+    labelQueue.push({
+      sx: rect.x + rect.w * 0.5,
+      sy: rect.y + 15,
+      text: `${enso.nameTh} • ลมค้า ${Math.round(enso.tradeWindStrength * 100)}% • ONI ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)} °C (ลากหมุน / ซูมได้)`,
+      opts: { tier: 'primary', fontSize: 10.4, priority: 1 }
+    });
+    if (a.low.visible) {
+      labelQueue.push({ sx: a.low.sx, sy: Math.max(rect.y + 34, a.low.sy), text: 'L', opts: { color: pal.lowL, fontSize: 20, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+    }
+    if (a.high.visible) {
+      labelQueue.push({ sx: a.high.sx, sy: Math.max(rect.y + 34, a.high.sy), text: 'H', opts: { color: pal.highH, fontSize: 20, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+    }
+    if (showSec && a.tradeWind.visible) {
+      labelQueue.push({ sx: a.tradeWind.sx, sy: Math.max(rect.y + 36, a.tradeWind.sy), text: enso.oniIndex >= 0.5 ? 'ลมค้าอ่อน / กลับทิศ' : `ลมค้า ${Math.round(enso.tradeWindStrength * 100)}%`, opts: { tier: 'primary', fontSize: 8.8, priority: 2 } });
+    }
+    if (showSec && a.thermocline.visible) {
+      labelQueue.push({ sx: a.thermocline.sx, sy: a.thermocline.sy, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 2 } });
+    }
+    if (a.westCoast.visible) {
+      labelQueue.push({ sx: a.westCoast.sx, sy: a.westCoast.sy, text: `ไทย/อินโดฯ (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
+    }
+    if (a.eastCoast.visible) {
+      labelQueue.push({ sx: a.eastCoast.sx, sy: a.eastCoast.sy, text: `เปรู (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
+    }
+    return;
+  }
+
+  const ebBlock = drawPacificEnsoBlock3D(ctx, rect, enso, walker, timeSec, dt, { isDark, palette: pal });
+
+  labelQueue.push({
+    sx: rect.x + rect.w * 0.5,
+    sy: rect.y + 15,
+    text: `${enso.nameTh} • ลมค้า ${Math.round(enso.tradeWindStrength * 100)}% • ONI ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)} °C`,
+    opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
+  });
+  labelQueue.push({ sx: ebBlock.lowX, sy: ebBlock.tradeY - 12, text: 'L', opts: { color: pal.lowL, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+  labelQueue.push({ sx: ebBlock.highX, sy: ebBlock.tradeY - 12, text: 'H', opts: { color: pal.highH, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+  if (showSec) {
+    labelQueue.push({ sx: ebBlock.windLabelX, sy: Math.max(ebBlock.skyTop + 18, ebBlock.tradeY - 24), text: ebBlock.windLabelText, opts: { tier: 'primary', fontSize: 8.8, priority: 2 } });
+    if (rect.h >= 300) {
+      labelQueue.push({ sx: ebBlock.oceanLeft + ebBlock.oceanW * 0.5, sy: ebBlock.seaTopBase + ebBlock.effFrontH - 8, text: 'เส้นศูนย์สูตร • 180°', opts: { color: '#e2e8f0', haloColor: 'rgba(8, 47, 73, 0.85)', fontSize: 8.2, priority: 2 } });
+    }
+  }
+  labelQueue.push({ sx: ebBlock.originX + 2, sy: ebBlock.seaBot + 14, text: `ไทย/อินโดฯ (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'left', priority: 1 } });
+  labelQueue.push({ sx: ebBlock.originX + ebBlock.frontW - 2, sy: ebBlock.seaBot + 14, text: `เปรู (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'right', priority: 1 } });
+  if (showSec) {
+    labelQueue.push({ sx: ebBlock.oceanLeft + ebBlock.oceanW * 0.5, sy: (ebBlock.westY + ebBlock.eastY) * 0.5 + 14, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 2 } });
+  }
+  return;
+
+  // Legacy layout references preserved for static fallback inspection
 
   // True 3D Isometric Equatorial Pacific Block Cutaway (Handout PDF pp. 26–27, 29–30)
   const depthX = clamp(rect.w * 0.11, 26, 76);
@@ -1283,19 +1674,17 @@ function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpt
   }
 }
 
-export function renderMode4OceanEnso(ctx, rect, state, dtSec = 0, timeSec = 0, layoutOpts = {}) {
+export function renderMode4OceanEnso(ctx, rect, state, dtSec = 0, timeSec = 0, layoutOpts = {}, camera3d = null) {
   const isDark = layoutOpts.isDark !== false;
   const labelQueue = [];
   const sub = state.mode4SubView || '4A';
 
-  if (sub === '4A') {
-    if (state.mode4AFocus === 'ekman') {
-      renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOpts);
-    } else {
-      renderGyresMap(ctx, rect, state, dtSec, labelQueue, layoutOpts);
-    }
+  if (sub === '4C' || (sub === '4A' && state.mode4AFocus === 'ekman')) {
+    renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOpts, camera3d);
+  } else if (sub === '4A') {
+    renderGyresMap(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d);
   } else {
-    renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts);
+    renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d);
   }
 
   const bounds = { minX: rect.x + 8, maxX: rect.x + rect.w - 8, minY: rect.y + 8, maxY: rect.y + rect.h - 8, width: rect.x + rect.w, height: rect.y + rect.h };

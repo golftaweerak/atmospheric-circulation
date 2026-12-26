@@ -187,6 +187,7 @@ main.gg-workspace-main {
 }
 
 body.ac-stage-view main.gg-workspace-main {
+  box-sizing: border-box;
   height: 100dvh;
   overflow: hidden;
   display: flex;
@@ -221,7 +222,7 @@ a:focus-visible {
   position: relative;
   flex: 1 1 100%;
   min-width: 0;
-  height: calc(100dvh - var(--gg-header-height));
+  height: 100%;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -926,7 +927,7 @@ html.dark .ac-dock-btn.is-primary {
   }
 
   :root {
-    --dock-bottom: 68px;
+    --dock-bottom: 72px;
   }
 
   .label-full {
@@ -958,7 +959,7 @@ html.dark .ac-dock-btn.is-primary {
   }
 
   .ac-stage-panel {
-    height: calc(100dvh - 42px);
+    height: 100%;
   }
 
   .ac-stage-top {
@@ -975,7 +976,7 @@ html.dark .ac-dock-btn.is-primary {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: calc(var(--dock-bottom) + 48px + env(safe-area-inset-bottom));
+  bottom: calc(var(--dock-bottom) + 46px + env(safe-area-inset-bottom));
   z-index: 21;
   display: flex;
   justify-content: center;
@@ -990,10 +991,12 @@ html.dark .ac-dock-btn.is-primary {
 .ac-quick-bar {
   pointer-events: auto;
   width: min(500px, calc(100vw - 20px));
+  max-height: 30dvh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 4px;
+  padding: 5px 9px;
   border-radius: 0.95rem;
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -1017,7 +1020,7 @@ html.dark .ac-dock-btn.is-primary {
 
 .ac-quick-btn {
   flex: 1 0 auto;
-  min-height: 34px;
+  min-height: 30px;
   padding: 0 8px;
   border-radius: 0.55rem;
   border: 1px solid var(--panel-border);
@@ -1053,7 +1056,7 @@ html.dark .ac-dock-btn.is-primary {
   flex: 1 1 auto;
   min-width: 80px;
   accent-color: var(--accent);
-  height: 34px;
+  height: 26px;
 }
 
 .ac-quick-slider .ac-val {

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v16';
+const CACHE_NAME = 'atmospheric-circulation-v18';
 
 const PRECACHE_URLS = [
   './',
@@ -24,7 +24,18 @@ const PRECACHE_URLS = [
   './share/aurora-shell.css',
   './share/aurora-sidebar.js',
   './share/sims-catalog.js',
-  './share/canvas-labels.js'
+  './share/canvas-labels.js',
+  './share/vendor/three.module.min.js',
+  './share/vendor/three.core.min.js',
+  './share/vendor/d3-geo.min.js',
+  './share/vendor/topojson-client.min.js',
+  './share/geo/world-110m.topo.json',
+  './share/geo/asia-thailand-50m.topo.json',
+  './share/realworld/cartography-engine.js',
+  './share/realworld/globe-engine.js',
+  './share/realworld/flow-streamlines.js',
+  './share/realworld/cross-section-lighting.js',
+  './share/realworld/ocean-diorama-engine.js'
 ];
 
 function isCacheable(res) {
