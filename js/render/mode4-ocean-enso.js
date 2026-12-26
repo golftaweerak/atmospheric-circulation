@@ -1268,10 +1268,12 @@ function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpt
       labelQueue.push({ sx: a.thermocline.sx, sy: a.thermocline.sy, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 2 } });
     }
     if (a.westCoast.visible) {
-      labelQueue.push({ sx: a.westCoast.sx, sy: a.westCoast.sy, text: `ไทย/อินโดฯ (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
+      const westImpact = enso.oniIndex >= 0.5 ? 'แล้ง/ฝนน้อย' : (enso.oniIndex <= -0.5 ? 'ฝนชุก/น้ำท่วม' : 'ปกติ');
+      labelQueue.push({ sx: a.westCoast.sx, sy: a.westCoast.sy, text: `ไทย–อาเซียน: ${westImpact} (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
     }
     if (a.eastCoast.visible) {
-      labelQueue.push({ sx: a.eastCoast.sx, sy: a.eastCoast.sy, text: `เปรู (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
+      const eastImpact = enso.oniIndex >= 0.5 ? 'ฝนชุก/น้ำอุ่น' : (enso.oniIndex <= -0.5 ? 'น้ำเย็น/ปลาชุก' : 'ปกติ');
+      labelQueue.push({ sx: a.eastCoast.sx, sy: a.eastCoast.sy, text: `เปรู–อเมริกาใต้: ${eastImpact} (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, priority: 1 } });
     }
     return;
   }
@@ -1292,8 +1294,10 @@ function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpt
       labelQueue.push({ sx: ebBlock.oceanLeft + ebBlock.oceanW * 0.5, sy: ebBlock.seaTopBase + ebBlock.effFrontH - 8, text: 'เส้นศูนย์สูตร • 180°', opts: { color: '#e2e8f0', haloColor: 'rgba(8, 47, 73, 0.85)', fontSize: 8.2, priority: 2 } });
     }
   }
-  labelQueue.push({ sx: ebBlock.originX + 2, sy: ebBlock.seaBot + 14, text: `ไทย/อินโดฯ (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'left', priority: 1 } });
-  labelQueue.push({ sx: ebBlock.originX + ebBlock.frontW - 2, sy: ebBlock.seaBot + 14, text: `เปรู (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'right', priority: 1 } });
+  const westImpact2d = enso.oniIndex >= 0.5 ? 'แล้ง/ฝนน้อย' : (enso.oniIndex <= -0.5 ? 'ฝนชุก/น้ำท่วม' : 'ปกติ');
+  const eastImpact2d = enso.oniIndex >= 0.5 ? 'ฝนชุก/น้ำอุ่น' : (enso.oniIndex <= -0.5 ? 'น้ำเย็น/ปลาชุก' : 'ปกติ');
+  labelQueue.push({ sx: ebBlock.originX + 2, sy: ebBlock.seaBot + 14, text: `ไทย–อาเซียน: ${westImpact2d} (${enso.westThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'left', priority: 1 } });
+  labelQueue.push({ sx: ebBlock.originX + ebBlock.frontW - 2, sy: ebBlock.seaBot + 14, text: `เปรู–อเมริกาใต้: ${eastImpact2d} (${enso.eastThermoclineM} m)`, opts: { tier: 'primary', fontSize: 9.0, align: 'right', priority: 1 } });
   if (showSec) {
     labelQueue.push({ sx: ebBlock.oceanLeft + ebBlock.oceanW * 0.5, sy: (ebBlock.westY + ebBlock.eastY) * 0.5 + 14, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 2 } });
   }
