@@ -903,6 +903,10 @@ html.dark .ac-dock-btn.is-primary {
 
 /* Mobile Floating Bottom Tab Bar (< 1100px) */
 @media (max-width: 1099px) {
+  .ac-charts-panel {
+    padding-bottom: 96px;
+  }
+
   .gg-main-tabs,
   nav.main-tabs.gg-main-tabs {
     position: fixed;
@@ -936,6 +940,29 @@ html.dark .ac-dock-btn.is-primary {
 
   .label-short {
     display: inline;
+  }
+}
+
+@media (max-width: 480px) {
+  .ac-stage-top {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+  }
+
+  #acSubViewBar {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  #acSubViewBar .ac-chip-btn {
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .ac-stage-top > .ac-toolbar-pill:last-child {
+    flex-shrink: 0;
   }
 }
 

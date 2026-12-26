@@ -1325,8 +1325,17 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   bindRange('slStormRadius', 'stormRadiusKm');
   bindRange('slIsobarCurve', 'isobarCurvaturePct', () => syncContextualControls());
   bindRange('slFriction', 'frictionCoeff');
+  const syncOmegaPresetActive = () => {
+    document.querySelectorAll('[data-omega-preset]').forEach((b) => {
+      const v = Number(b.getAttribute('data-omega-preset'));
+      const on = v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15);
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  };
   bindRange('slOmegaScale', 'omegaScale', (v) => {
     state.rotatingEarth = v > 0.08;
+    syncOmegaPresetActive();
     syncContextualControls();
   });
   document.querySelectorAll('[data-omega-preset]').forEach((b) => {
@@ -1335,6 +1344,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const val = Number(b.getAttribute('data-omega-preset'));
       state.omegaScale = val;
       state.rotatingEarth = val > 0.08;
+      syncOmegaPresetActive();
       syncControlsFromState();
       syncContextualControls();
       drawCurrent();
@@ -1374,12 +1384,6 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     quickBar.querySelectorAll('[data-q-omega]').forEach((b) => {
       const v = Number(b.getAttribute('data-q-omega'));
       setActive(b, v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15));
-    });
-    document.querySelectorAll('[data-omega-preset]').forEach((b) => {
-      const v = Number(b.getAttribute('data-omega-preset'));
-      const on = v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15);
-      b.classList.toggle('is-active', on);
-      b.setAttribute('aria-pressed', String(on));
     });
     quickBar.querySelectorAll('[data-q-spin]').forEach((b) => {
       const off = state.omegaScale <= 0.08;
@@ -1625,6 +1629,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         b.setAttribute('aria-pressed', String(active));
       });
     }
+    syncOmegaPresetActive();
     syncOniPresetActive();
     syncQuickBarStates();
     syncQuickBarValues();
@@ -1931,6 +1936,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   }
 
   let lastIsWide = window.innerWidth >= 1100 && window.innerHeight > 540;
+  const splitNarrowMql = window.matchMedia?.('(max-width: 1023px)');
   const handleLayout = () => {
     const isWide = window.innerWidth >= 1100 && window.innerHeight > 540;
     if (lastIsWide && !isWide) {
@@ -1939,13 +1945,27 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     lastIsWide = isWide;
     setQuickBarOpen(window.innerWidth < 1100 && window.innerHeight > 540 && !quickUserClosed && state.activeMode !== 'charts');
     if (!quickWrap?.hidden && !quickBar?.contains(document.activeElement)) renderQuickBar();
-    if (state.splitActive && window.innerWidth < 1024) {
+    if (state.splitActive && (splitNarrowMql?.matches || window.innerWidth < 1024)) {
       setSplitActive(false);
     }
     invalidateLayoutCache();
     if (dispPop && !dispPop.hidden) positionDisplayPopover();
     drawCurrent();
   };
+  if (splitNarrowMql) {
+    const onSplitMediaChange = (e) => {
+      if (e.matches && state.splitActive) {
+        setSplitActive(false);
+        invalidateLayoutCache();
+        drawCurrent();
+      }
+    };
+    if (typeof splitNarrowMql.addEventListener === 'function') {
+      splitNarrowMql.addEventListener('change', onSplitMediaChange);
+    } else if (typeof splitNarrowMql.addListener === 'function') {
+      splitNarrowMql.addListener(onSplitMediaChange);
+    }
+  }
   const onLayoutTransitionEnd = (e) => {
     if (e.target !== e.currentTarget || (e.propertyName !== 'transform' && e.propertyName !== 'padding-left')) return;
     handleLayout();
