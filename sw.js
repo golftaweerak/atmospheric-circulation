@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v19';
+const CACHE_NAME = 'atmospheric-circulation-v20';
 
 const PRECACHE_URLS = [
   './',
@@ -32,6 +32,7 @@ const PRECACHE_URLS = [
   './share/geo/world-110m.topo.json',
   './share/geo/asia-thailand-50m.topo.json',
   './share/realworld/cartography-engine.js',
+  './share/realworld/diorama-core.js',
   './share/realworld/globe-engine.js',
   './share/realworld/flow-streamlines.js',
   './share/realworld/cross-section-lighting.js',

@@ -693,7 +693,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v19'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v20'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -1111,14 +1111,19 @@ test('v18 ZERO PRIMITIVE TOYS, 2048x1024 Earth textures, WebGL2 oceanGyres & zer
     ? path.join(ROOT_DIR, 'share')
     : path.resolve(ROOT_DIR, '..', '..', 'share');
 
-  // 1) ZERO PRIMITIVE TOYS guard in ocean-diorama-engine.js (strip comments before checking code tokens)
-  const dioRaw = fs.readFileSync(path.join(shareDir, 'realworld', 'ocean-diorama-engine.js'), 'utf8');
-  const dioSrc = dioRaw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
-  assert.equal(dioSrc.includes('ConeGeometry'), false, 'ocean-diorama-engine.js must NOT use ConeGeometry mountains/cones');
-  assert.equal(dioSrc.includes('createTree3D'), false, 'ocean-diorama-engine.js must NOT use lollipop createTree3D');
-  assert.equal(dioSrc.includes('createAnvilCloud3D'), false, 'ocean-diorama-engine.js must NOT use opaque sphere createAnvilCloud3D');
+  // 1) ZERO PRIMITIVE TOYS guard in ocean-diorama-engine.js + shared diorama-core.js (strip comments before checking code tokens)
+  const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  const dioSrc = stripComments(fs.readFileSync(path.join(shareDir, 'realworld', 'ocean-diorama-engine.js'), 'utf8'));
+  const coreSrc = stripComments(fs.readFileSync(path.join(shareDir, 'realworld', 'diorama-core.js'), 'utf8'));
+  assert.ok(dioSrc.includes('diorama-core.js'), 'ocean-diorama-engine.js must import shared diorama-core.js');
+  for (const [name, src] of [['ocean-diorama-engine.js', dioSrc], ['diorama-core.js', coreSrc]]) {
+    assert.equal(src.includes('ConeGeometry'), false, `${name} must NOT use ConeGeometry mountains/cones`);
+    assert.equal(src.includes('createTree3D'), false, `${name} must NOT use lollipop createTree3D`);
+    assert.equal(src.includes('createAnvilCloud3D'), false, `${name} must NOT use opaque sphere createAnvilCloud3D`);
+  }
+  const combinedSrc = `${dioSrc}\n${coreSrc}`;
   for (const tok of ['fbm2D', 'ridgeFbm2D', 'THREE.Sprite', 'THREE.CatmullRomCurve3', 'getRainVeilTexture', 'getWaterRippleTexture']) {
-    assert.ok(dioSrc.includes(tok), `ocean-diorama-engine.js must include ${tok}`);
+    assert.ok(combinedSrc.includes(tok), `ocean-diorama-engine.js + diorama-core.js must include ${tok}`);
   }
 
   // 2) 2048x1024 Earth textures & WebGL2 oceanGyresGroup guard in globe-engine.js
