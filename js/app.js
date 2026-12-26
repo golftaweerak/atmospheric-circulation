@@ -776,7 +776,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       }
     } else if (sub === '3A') {
       const bothOn = state.layers.showSurfaceWinds3D !== false && state.layers.showUpperWinds3D !== false;
-      html = slider('qSlOmega', 'อัตราหมุน', 0, 2.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
+      html = slider('qSlOmega', 'อัตราหมุน', 0, 3.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
+        + `<div class="ac-quick-row">${btn(state.omegaScale <= 0.08, 'data-q-omega="0"', 'ไม่หมุน 0× (1 เซลล์)')}${btn(Math.abs(state.omegaScale - 1) < 0.15, 'data-q-omega="1"', 'โลกจริง 1× (3 เซลล์)')}${btn(state.omegaScale >= 2.8, 'data-q-omega="3"', 'หมุนเร็ว 3×')}</div>`
         + `<div class="ac-quick-row">${btn(state.layers.showSurfaceWinds3D !== false, 'data-q-l3="showSurfaceWinds3D"', 'ลมชั้นล่าง')}${btn(state.layers.showUpperWinds3D !== false, 'data-q-l3="showUpperWinds3D"', 'ลมชั้นบน')}${btn(bothOn, 'data-q-w3d="both"', 'ทั้งสองชั้น')}</div>`
         + `<div class="ac-quick-row">${btn(state.layers.showAtmShell3D, 'data-q-l3="showAtmShell3D"', 'เปลือก 3D')}${btn(state.omegaScale > 0.08 && state.spinGlobe3D !== false, `data-q-spin="1"${state.omegaScale <= 0.08 ? ' disabled style="opacity:0.48"' : ''}`, 'หมุนโลก')}</div>`;
     } else if (sub === '3B') {
@@ -924,6 +925,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       state.layers.showUpperWinds3D = true;
     });
     onQClick('[data-q-spin]', () => { state.spinGlobe3D = !(state.spinGlobe3D !== false); });
+    onQClick('[data-q-omega]', (el) => {
+      const val = Number(el.getAttribute('data-q-omega'));
+      state.omegaScale = val;
+      state.rotatingEarth = val > 0.08;
+    });
     onQClick('[data-q-ospin]', () => { state.spinOceanGlobe = !(state.spinOceanGlobe !== false); });
     onQClick('[data-q-m4p]', (el) => { state.mode4AProjection = el.getAttribute('data-q-m4p'); });
     onQClick('[data-q-ekdir]', (el) => { state.ekmanWindDirDeg = Number(el.getAttribute('data-q-ekdir')); });
@@ -1323,6 +1329,17 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     state.rotatingEarth = v > 0.08;
     syncContextualControls();
   });
+  document.querySelectorAll('[data-omega-preset]').forEach((b) => {
+    b.addEventListener('click', () => {
+      dismissTip();
+      const val = Number(b.getAttribute('data-omega-preset'));
+      state.omegaScale = val;
+      state.rotatingEarth = val > 0.08;
+      syncControlsFromState();
+      syncContextualControls();
+      drawCurrent();
+    });
+  });
   bindRange('slMonsoonStrength', 'monsoonStrength');
   bindRange('slGyreWind', 'gyreWindPct');
   bindRange('slGyreOmega', 'gyreOmegaScale');
@@ -1354,6 +1371,16 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     quickBar.querySelectorAll('[data-q-tod]').forEach((b) => setActive(b, b.getAttribute('data-q-tod') === (isDay ? 'day' : 'night')));
     quickBar.querySelectorAll('[data-q-mon]').forEach((b) => setActive(b, b.getAttribute('data-q-mon') === (isSum ? 'summer' : 'winter')));
     quickBar.querySelectorAll('[data-q-oni]').forEach((b) => setActive(b, matchesOniPhase(Number(b.getAttribute('data-q-oni')), state.oniIndex)));
+    quickBar.querySelectorAll('[data-q-omega]').forEach((b) => {
+      const v = Number(b.getAttribute('data-q-omega'));
+      setActive(b, v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15));
+    });
+    document.querySelectorAll('[data-omega-preset]').forEach((b) => {
+      const v = Number(b.getAttribute('data-omega-preset'));
+      const on = v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15);
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     quickBar.querySelectorAll('[data-q-spin]').forEach((b) => {
       const off = state.omegaScale <= 0.08;
       b.disabled = off;

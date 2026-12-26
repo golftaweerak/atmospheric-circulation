@@ -27,7 +27,7 @@ export function computeITCZLatitude(monthIndex = 5, axialTiltDeg = 23.5) {
  * At omegaScale <= 0.08 -> single thermally direct 1-Cell circulation.
  */
 export function getCellBoundaries(omegaScale = 1, itczLat = 0) {
-  const om = clamp(omegaScale, 0, 2.5);
+  const om = clamp(omegaScale, 0, 3.0);
   if (om <= 0.08) {
     return { rotating: false, omegaScale: om, itczLat, latHadley: 90, latPolar: 90 };
   }
@@ -49,7 +49,7 @@ export function getCellBoundaries(omegaScale = 1, itczLat = 0) {
 export function computeGlobalWindAtLat(latDeg, { rotating = true, omegaScale, monthIndex = 5, axialTiltDeg = 23.5 } = {}) {
   const lat = clamp(latDeg, -90, 90);
   const itczLat = computeITCZLatitude(monthIndex, axialTiltDeg);
-  const om = omegaScale !== undefined ? clamp(omegaScale, 0, 2.5) : (rotating ? 1.0 : 0.0);
+  const om = omegaScale !== undefined ? clamp(omegaScale, 0, 3.0) : (rotating ? 1.0 : 0.0);
   const bounds = getCellBoundaries(om, itczLat);
   const absLat = Math.abs(lat);
   const isNorth = lat >= 0;
@@ -175,7 +175,7 @@ export function computeGlobalWindAtLat(latDeg, { rotating = true, omegaScale, mo
 export function computeUpperWindAtLat(latDeg, { rotating = true, omegaScale, monthIndex = 5, axialTiltDeg = 23.5 } = {}) {
   const lat = clamp(latDeg, -90, 90);
   const itczLat = computeITCZLatitude(monthIndex, axialTiltDeg);
-  const om = omegaScale !== undefined ? clamp(omegaScale, 0, 2.5) : (rotating ? 1.0 : 0.0);
+  const om = omegaScale !== undefined ? clamp(omegaScale, 0, 3.0) : (rotating ? 1.0 : 0.0);
   const bounds = getCellBoundaries(om, itczLat);
 
   if (!bounds.rotating) {
