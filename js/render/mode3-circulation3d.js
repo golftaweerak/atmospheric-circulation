@@ -441,7 +441,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   const showUpper = state.layers?.showUpperWinds3D !== false;
   const showShell = state.layers?.showAtmShell3D !== false;
   const showClouds = state.layers?.showGlobeClouds3D !== false;
-  const omegaScale = state.omegaScale !== undefined ? clamp(Number(state.omegaScale), 0, 2.5) : (state.rotatingEarth === false ? 0 : 1);
+  const omegaScale = state.omegaScale !== undefined ? clamp(Number(state.omegaScale), 0, 3.0) : (state.rotatingEarth === false ? 0 : 1);
   const monthIdx = ((Number(state.monthIndex ?? 5) % 12) + 12) % 12;
   const tiltDeg = clamp(state.axialTiltDeg ?? 23.5, 0, 30);
   const itczLat = computeITCZLatitude(monthIdx, tiltDeg);
