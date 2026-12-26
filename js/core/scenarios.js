@@ -12,10 +12,10 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=18';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=18';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=18';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=18';
+} from './physics-radiation.js?v=19';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=19';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=19';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=19';
 
 export function getActiveParamSubview(state = {}) {
   const mode = state.activeMode || 'mode1';
@@ -102,7 +102,9 @@ export function computeDynamicMechanismSummary(state = {}) {
       timeOfDay: state.coastTimeOfDay || 'day',
       season: state.monsoonSeason || 'summer',
       coastHour: state.coastHour,
-      monsoonDeltaC: state.monsoonDeltaC
+      monsoonDeltaC: state.monsoonDeltaC,
+      valleyHour: state.valleyHour,
+      valleyTimeOfDay: state.valleyTimeOfDay || 'day'
     });
     return {
       titleTh: info.titleTh,
@@ -220,6 +222,18 @@ export function computeDynamicMechanismSummary(state = {}) {
       bodyTh: om <= 0.1
         ? 'เมื่อ Ω ≈ 0 ไร้แรงคอริออลิสจึงไม่เกิดวงจรไจร์หมุนวนตาม–ทวนเข็มนาฬิกา'
         : 'ซีกโลกเหนือหมุนตามเข็มนาฬิกา ซีกโลกใต้ทวนเข็ม • ปรับกำลังลมหรือ Ω เพื่อสังเกตความเร็วกระแสน้ำ'
+    };
+  }
+
+  if (sub === '4D') {
+    const thc = computeThermohalineState({
+      northAtlTempC: state.thcTempC ?? 3.0,
+      northAtlSalinityPsu: state.thcSalinityPsu ?? 35.2,
+      greenlandMeltSv: state.greenlandMeltSv ?? 0.0
+    });
+    return {
+      titleTh: `สายพานน้ำลึกโลก • ${thc.amocTransportSv} Sv (${thc.regimeTh})`,
+      bodyTh: thc.summaryTh
     };
   }
 

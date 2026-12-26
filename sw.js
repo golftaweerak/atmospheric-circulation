@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v18';
+const CACHE_NAME = 'atmospheric-circulation-v19';
 
 const PRECACHE_URLS = [
   './',
@@ -35,7 +35,8 @@ const PRECACHE_URLS = [
   './share/realworld/globe-engine.js',
   './share/realworld/flow-streamlines.js',
   './share/realworld/cross-section-lighting.js',
-  './share/realworld/ocean-diorama-engine.js'
+  './share/realworld/ocean-diorama-engine.js',
+  './share/realworld/stability-diorama-engine.js'
 ];
 
 function isCacheable(res) {

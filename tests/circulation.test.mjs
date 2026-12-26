@@ -29,7 +29,17 @@ import {
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
 } from '../js/core/physics-circulation3d.js';
-import { WORLD_CURRENTS, computeEkmanTransport, computeENSOState, computeWalkerGeometry, oniToTradeWindPct, tradeWindPctToOni } from '../js/core/physics-ocean-enso.js';
+import {
+  WORLD_CURRENTS,
+  THC_BELT_PATHS,
+  computeSeawaterDensityKgM3,
+  computeThermohalineState,
+  computeEkmanTransport,
+  computeENSOState,
+  computeWalkerGeometry,
+  oniToTradeWindPct,
+  tradeWindPctToOni
+} from '../js/core/physics-ocean-enso.js';
 import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from '../js/core/scenarios.js';
 import { LAB_MISSIONS, evaluateMission } from '../js/core/missions.js';
 import { getDefaultLayerVisibility, getCleanLabelColors, drawCleanLabel, labelCollisionGuard } from '../js/render/canvas-labels.js';
@@ -529,15 +539,81 @@ test('Headless renders of 1A/1B/1C/2A/2B/3A/3B/4A(gyres+ekman)/4B at 360x800 & 8
   }
 });
 
-// --- Zero-Idle-GPU, Cache v18, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
-test('Zero-Idle-GPU, v18 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
+test('v19: Valley/Mountain breeze day/night, THC density/meltwater slowdown, 0 land hits & 4D smoke render', () => {
+  const vDay = computeThermalCirculation({ subMode: 'valley', valleyHour: 13 });
+  assert.equal(vDay.valleyTimeOfDay, 'day');
+  assert.equal(vDay.surfaceFlowDir, 1);
+  assert.ok(vDay.ridgeCloudOpacity > 0.3 && vDay.fogIntensity === 0);
+
+  const vNight = computeThermalCirculation({ subMode: 'valley', valleyHour: 4 });
+  assert.equal(vNight.valleyTimeOfDay, 'night');
+  assert.equal(vNight.surfaceFlowDir, -1);
+  assert.ok(vNight.fogIntensity > 0.4 && vNight.ridgeCloudOpacity === 0);
+
+  // Density increases with lower T and higher S
+  const rhoWarmFresh = computeSeawaterDensityKgM3(22, 33.5);
+  const rhoColdSalt = computeSeawaterDensityKgM3(2.0, 35.4);
+  assert.ok(rhoColdSalt > rhoWarmFresh);
+
+  // Greenland meltwater weakens AMOC/THC
+  const thcNormal = computeThermohalineState({ northAtlTempC: 3.0, northAtlSalinityPsu: 35.2, greenlandMeltSv: 0 });
+  const thcMelt = computeThermohalineState({ northAtlTempC: 3.0, northAtlSalinityPsu: 35.2, greenlandMeltSv: 0.35 });
+  assert.ok(thcNormal.amocTransportSv > thcMelt.amocTransportSv + 4);
+  assert.ok(thcMelt.effectiveSalinityPsu < thcNormal.effectiveSalinityPsu);
+  assert.ok(thcMelt.europeTempAnomC < thcNormal.europeTempAnomC);
+
+  // Check zero land hits on all 4 THC_BELT_PATHS 3D CatmullRom curves
+  const shareDir = fs.existsSync(path.join(ROOT_DIR, 'share', 'geo', 'world-110m.topo.json'))
+    ? path.join(ROOT_DIR, 'share')
+    : path.resolve(ROOT_DIR, '..', '..', 'share');
+  const worldTopo = JSON.parse(fs.readFileSync(path.join(shareDir, 'geo', 'world-110m.topo.json'), 'utf8'));
+  const worldLand = topojson.feature(worldTopo, worldTopo.objects.land);
+  const wrapLon = (l) => { while (l > 180) l -= 360; while (l < -180) l += 360; return l; };
+  const sDLon = (a, b) => { let d = b - a; if (d > 180) d -= 360; if (d < -180) d += 360; return d; };
+  for (const [k, pts] of Object.entries(THC_BELT_PATHS)) {
+    assert.ok(pts.length >= 4, `THC path ${k} must have >= 4 points`);
+    for (let i = 0; i < pts.length; i += 1) {
+      assert.equal(d3Geo.geoContains(worldLand, pts[i]), false, `THC ${k}[${i}] hits land: ${pts[i]}`);
+      if (i < pts.length - 1) {
+        const dl = sDLon(pts[i][0], pts[i + 1][0]);
+        const dla = pts[i + 1][1] - pts[i][1];
+        for (let s = 1; s < 6; s += 1) {
+          const mp = [wrapLon(pts[i][0] + dl * (s / 6)), pts[i][1] + dla * (s / 6)];
+          assert.equal(d3Geo.geoContains(worldLand, mp), false, `THC ${k} seg ${i} hits land at ${mp}`);
+        }
+      }
+    }
+  }
+
+  // Headless smoke renders for 2A-valley & 4D Thermohaline
+  const rect = { x: 0, y: 64, w: 960, h: 520 };
+  const mc1 = makeMockCtx();
+  renderMode2PressureWind(mc1, rect, { mode2SubView: '2A', windSubMode: 'valley', valleyHour: 4, valleyTimeOfDay: 'night', layers: { showSecondaryLabels: true } }, 0.016, 0.5, { isDark: true });
+  assert.equal(mc1.log.roundRects, 0);
+  assert.equal(mc1.log.nanCoords, 0);
+
+  const mc2 = makeMockCtx();
+  renderMode4OceanEnso(mc2, rect, { mode4SubView: '4D', thcTempC: 3.0, thcSalinityPsu: 35.2, greenlandMeltSv: 0.15, layers: { showSecondaryLabels: true } }, 0.016, 0.5, { isDark: true }, {});
+  assert.equal(mc2.log.roundRects, 0);
+  assert.equal(mc2.log.nanCoords, 0);
+
+  // Zero Primitive Toys check on stability-diorama-engine.js
+  const stabRaw = fs.readFileSync(path.join(shareDir, 'realworld', 'stability-diorama-engine.js'), 'utf8');
+  const stabSrc = stabRaw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.equal(stabSrc.includes('ConeGeometry'), false);
+  assert.equal(stabSrc.includes('createTree3D'), false);
+  assert.equal(stabSrc.includes('SphereGeometry'), false);
+});
+
+// --- Zero-Idle-GPU, Cache v19, Clean Labels, Variable Lab, Missions, 3D Shell & Zero-Emoji Hygiene ---
+test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, and Zero-Emoji hygiene', () => {
   const html = readText('index.html');
   assert.ok(html.includes('data-sim-category="meteorology"'));
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=18'));
-  assert.ok(html.includes('./js/app.js?v=18'));
+  assert.ok(html.includes('./styles/main.css?v=19'));
+  assert.ok(html.includes('./js/app.js?v=19'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -617,7 +693,7 @@ test('Zero-Idle-GPU, v18 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v18'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v19'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -635,7 +711,8 @@ test('Zero-Idle-GPU, v18 cache-busting, clean labels, variable lab, 3D shell, an
     'share/realworld/globe-engine.js',
     'share/realworld/flow-streamlines.js',
     'share/realworld/cross-section-lighting.js',
-    'share/realworld/ocean-diorama-engine.js'
+    'share/realworld/ocean-diorama-engine.js',
+    'share/realworld/stability-diorama-engine.js'
   ]) {
     assert.ok(sw.includes(rwAsset), `sw.js must precache ${rwAsset}`);
   }
@@ -652,7 +729,7 @@ test('Zero-Idle-GPU, v18 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '18') {
+          } else if (m[2] !== '19') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }

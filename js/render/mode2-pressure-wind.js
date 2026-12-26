@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=18';
-import { clamp } from '../core/physics-radiation.js?v=18';
+} from '../core/physics-wind.js?v=19';
+import { clamp } from '../core/physics-radiation.js?v=19';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,8 +24,9 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=18';
+} from './canvas-labels.js?v=19';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
+import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -193,8 +194,37 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     timeOfDay: state.coastTimeOfDay || 'day',
     season: state.monsoonSeason || 'summer',
     coastHour: state.coastHour,
-    monsoonDeltaC: state.monsoonDeltaC
+    monsoonDeltaC: state.monsoonDeltaC,
+    valleyHour: state.valleyHour,
+    valleyTimeOfDay: state.valleyTimeOfDay || 'day'
   });
+
+  // 3D Orbit Diorama path for Coastal Sea/Land Breeze & Valley/Mountain Breeze (graceful 2D fallback in Node)
+  if (info.subMode === 'coast' || info.subMode === 'valley') {
+    const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 32) };
+    const dio = renderLocalWindDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+    if (dio.rendered) {
+      const a = dio.anchors;
+      labelQueue.push({
+        sx: rect.x + rect.w * 0.5,
+        sy: rect.y + 12,
+        text: `${info.titleTh} • ลม ${info.windSpeedMs} m/s (ลากหมุน / ซูมได้)`,
+        opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
+      });
+      if (info.subMode === 'valley') {
+        if (a.leftPeak?.visible) labelQueue.push({ sx: a.leftPeak.sx, sy: a.leftPeak.sy, text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (a.rightPeak?.visible) labelQueue.push({ sx: a.rightPeak.sx, sy: a.rightPeak.sy, text: `สันเขา ${info.leftTempC}°C`, opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+        if (a.valleyFloor?.visible) labelQueue.push({ sx: a.valleyFloor.sx, sy: a.valleyFloor.sy, text: `หุบเขา ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (info.fogIntensity > 0.15 && a.fog?.visible) labelQueue.push({ sx: a.fog.sx, sy: a.fog.sy - 8, text: 'หมอกในหุบเขายามเช้ามืด', opts: { color: '#e0f2fe', haloColor: 'rgba(6,11,25,0.85)', fontSize: 9.4, weight: '600', priority: 1 } });
+        if (info.ridgeCloudOpacity > 0.15 && a.leftCloud?.visible) labelQueue.push({ sx: a.leftCloud.sx, sy: a.leftCloud.sy, text: 'เมฆเหนือสันเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+      } else {
+        if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy, text: `พื้นดิน ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy, text: `ทะเล ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (a.smoke?.visible) labelQueue.push({ sx: a.smoke.sx, sy: a.smoke.sy, text: info.surfaceFlowDir === 0 ? 'ควันลอยตรง (ลมสงบ)' : (info.surfaceFlowDir < 0 ? 'ควันเอนเข้าฝั่ง' : 'ควันเอนออกทะเล'), opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+      }
+      return;
+    }
+  }
 
   const groundY = rect.y + rect.h * 0.72;
   const topFlowY = rect.y + rect.h * 0.24;
@@ -202,7 +232,35 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
   const rightX = rect.x + rect.w * 0.73;
 
   ctx.save();
-  if (info.subMode === 'coast') {
+  if (info.subMode === 'valley') {
+    const boxBot = Math.max(groundY + 34, rect.y + rect.h - 10);
+    const isDay = info.valleyTimeOfDay === 'day' || info.surfaceFlowDir > 0;
+    const isNight = info.valleyTimeOfDay === 'night' || info.surfaceFlowDir < 0;
+    // Twin curved mountain ridges flanking central valley floor (zero triangles!)
+    ctx.fillStyle = isDark ? '#1e3a2f' : '#15803d';
+    ctx.beginPath();
+    ctx.moveTo(rect.x + 12, boxBot);
+    ctx.lineTo(rect.x + 12, groundY - 68);
+    ctx.bezierCurveTo(rect.x + rect.w * 0.16, groundY - 98, rect.x + rect.w * 0.34, groundY - 8, rect.x + rect.w * 0.50, groundY + 4);
+    ctx.bezierCurveTo(rect.x + rect.w * 0.66, groundY - 8, rect.x + rect.w * 0.84, groundY - 98, rect.x + rect.w - 12, groundY - 68);
+    ctx.lineTo(rect.x + rect.w - 12, boxBot);
+    ctx.closePath();
+    ctx.fill();
+    if (isDay) {
+      drawVolumetricCloud(ctx, rect.x + rect.w * 0.16, topFlowY, 0.78, { isDark, storm: false });
+      drawVolumetricCloud(ctx, rect.x + rect.w * 0.84, topFlowY, 0.78, { isDark, storm: false });
+      drawArrow2D(ctx, rect.x + rect.w * 0.42, groundY - 8, rect.x + rect.w * 0.22, groundY - 72, '#fb923c', 2.4, null, 8);
+      drawArrow2D(ctx, rect.x + rect.w * 0.58, groundY - 8, rect.x + rect.w * 0.78, groundY - 72, '#fb923c', 2.4, null, 8);
+    } else if (isNight) {
+      ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.38)' : 'rgba(241, 245, 249, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(rect.x + rect.w * 0.50, groundY - 12, rect.w * 0.22, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawArrow2D(ctx, rect.x + rect.w * 0.22, groundY - 72, rect.x + rect.w * 0.42, groundY - 10, '#38bdf8', 2.4, null, 8);
+      drawArrow2D(ctx, rect.x + rect.w * 0.78, groundY - 72, rect.x + rect.w * 0.58, groundY - 10, '#38bdf8', 2.4, null, 8);
+    }
+    labelQueue.push({ sx: rect.x + rect.w * 0.5, sy: rect.y + 14, text: info.titleTh, opts: { tier: 'primary', fontSize: 10.6, priority: 1 } });
+  } else if (info.subMode === 'coast') {
     const shoreX = rect.x + rect.w * 0.50;
     const hr = info.coastHour ?? (info.timeOfDay === 'night' ? 2 : 14);
     const isDaySky = hr >= 6 && hr <= 18;

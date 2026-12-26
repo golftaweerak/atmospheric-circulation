@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=18">
+  <link rel="stylesheet" href="./styles/main.css?v=19">
 </head>
 
 <body class="ac-stage-view">
@@ -237,6 +237,7 @@
             <div class="ac-seg">
               <button type="button" class="ac-seg-btn is-active" data-wind-sub="cities">2 เมือง</button>
               <button type="button" class="ac-seg-btn" data-wind-sub="coast">ชายหาด</button>
+              <button type="button" class="ac-seg-btn" data-wind-sub="valley">หุบเขา–ภูเขา</button>
               <button type="button" class="ac-seg-btn" data-wind-sub="monsoon">มรสุม</button>
             </div>
             <div class="ac-wind-sub" data-wind-panel="cities">
@@ -258,6 +259,18 @@
                 <button type="button" class="ac-seg-btn is-active" data-coast-tod="day">กลางวัน (ลมทะเล)</button>
                 <button type="button" class="ac-seg-btn" data-coast-tod="night">กลางคืน (ลมบก)</button>
               </div>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2ACoast">รีเซ็ตมุมกล้อง 3 มิติ</button>
+            </div>
+            <div class="ac-wind-sub" data-wind-panel="valley" hidden>
+              <div class="ac-field">
+                <div class="ac-field-head"><label for="slValleyHour">เวลา (รอบ 24 ชม.)</label><span class="ac-val" id="slValleyHourVal">13:00</span></div>
+                <input type="range" id="slValleyHour" min="0" max="24" step="0.5" value="13">
+              </div>
+              <div class="ac-seg">
+                <button type="button" class="ac-seg-btn is-active" data-valley-tod="day">กลางวัน (ลมหุบเขา)</button>
+                <button type="button" class="ac-seg-btn" data-valley-tod="night">กลางคืน (ลมภูเขา)</button>
+              </div>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2A">รีเซ็ตมุมกล้อง 3 มิติ</button>
             </div>
             <div class="ac-wind-sub" data-wind-panel="monsoon" hidden>
               <div class="ac-field">
@@ -448,6 +461,29 @@
             </div>
             <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4B">รีเซ็ตมุมกล้อง 3 มิติ</button>
             <p id="acEnsoSummary" class="ac-summary-note"></p>
+          </div>
+
+          <!-- 4D: Thermohaline Circulation (Global Conveyor Belt) -->
+          <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4D" hidden>
+            <h3 class="ac-card-title">สายพานน้ำลึกโลก (AMOC / THC)</h3>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slThcTemp">อุณหภูมิน้ำแอตแลนติกเหนือ</label><span class="ac-val" id="slThcTempVal">3.0°C</span></div>
+              <input type="range" id="slThcTemp" min="-1" max="12" step="0.5" value="3">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slThcSal">ความเค็มพื้นฐาน (psu)</label><span class="ac-val" id="slThcSalVal">35.2 psu</span></div>
+              <input type="range" id="slThcSal" min="33.0" max="36.8" step="0.1" value="35.2">
+            </div>
+            <div class="ac-field">
+              <div class="ac-field-head"><label for="slGreenlandMelt">น้ำจืดกรีนแลนด์ละลาย (Sv)</label><span class="ac-val" id="slGreenlandMeltVal">0.00 Sv</span></div>
+              <input type="range" id="slGreenlandMelt" min="0" max="0.45" step="0.01" value="0">
+            </div>
+            <label class="ac-switch-row" for="chkSpinThcGlobe">
+              <span>หมุนลูกโลกอัตโนมัติ</span>
+              <input type="checkbox" id="chkSpinThcGlobe" checked>
+            </label>
+            <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4D">รีเซ็ตมุมกล้อง 3 มิติ</button>
+            <p id="acThcSummary" class="ac-summary-note"></p>
           </div>
 
           <!-- Charts -->
@@ -749,7 +785,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=18';
+    import { initAtmosphericApp } from './js/app.js?v=19';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

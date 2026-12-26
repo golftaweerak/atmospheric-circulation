@@ -163,3 +163,79 @@ export function computeENSOState(oniIndex = 0) {
     profile
   };
 }
+
+// =========================================================================
+// Mode 4D: Thermohaline Circulation (Global Conveyor Belt / AMOC)
+// Exact Natural Earth world-110m validated coordinates (0 land hits!)
+// =========================================================================
+export const THC_BELT_PATHS = {
+  warmSurfaceMain: [
+    [-155, 42], [-142, 26], [-152, 10], [-174, 4], [156, 4], [136, 4],
+    [131, 2.5], [130, -1], [126.8, -4.2], [126.8, -6.5], [129, -8], [127.5, -11.2], [118, -12.5],
+    [104, -14], [82, -16], [62, -21], [44, -32], [22, -39], [6, -30], [-10, -16],
+    [-26, -4], [-42, 10], [-60, 20], [-69, 31], [-58, 41], [-36, 48], [-16, 56], [-18, 63]
+  ],
+  deepAtlanticPacific: [
+    [-24, 62], [-34, 52], [-44, 38], [-44, 22], [-32, 6], [-26, -12], [-32, -30],
+    [-26, -48], [-6, -56], [28, -56], [70, -56], [116, -56], [156, -54], [-172, -46],
+    [-162, -26], [-158, -4], [-152, 18], [-155, 42]
+  ],
+  deepIndianBranch: [
+    [60, -55], [62, -44], [68, -32], [72, -15]
+  ],
+  aabwBranch: [
+    [-34, -66], [-16, -61], [6, -57], [28, -56]
+  ]
+};
+
+/**
+ * Linearized seawater density approximation rho(T, S) in kg/m^3.
+ * Cold & saline water is denser (sinks as NADW / AABW).
+ */
+export function computeSeawaterDensityKgM3(tempC = 10, salinityPsu = 35.0) {
+  const T = clamp(tempC, -2, 32);
+  const S = clamp(salinityPsu, 28, 39);
+  const rho = 1027.0 * (1 - 1.7e-4 * (T - 10) + 7.6e-4 * (S - 35.0));
+  return Number(clamp(rho, 1020.0, 1030.5).toFixed(2));
+}
+
+/**
+ * Computes AMOC / Thermohaline Conveyor Belt state under Greenland meltwater freshening.
+ */
+export function computeThermohalineState({
+  northAtlTempC = 3.0,
+  northAtlSalinityPsu = 35.2,
+  greenlandMeltSv = 0.0
+} = {}) {
+  const melt = clamp(greenlandMeltSv, 0, 0.50);
+  const baseT = clamp(northAtlTempC, -1.5, 14.0);
+  const baseS = clamp(northAtlSalinityPsu, 32.0, 37.5);
+  const effectiveSalinityPsu = Number(clamp(baseS - melt * 4.8, 30.8, 37.5).toFixed(2));
+  const nadwDensityKgM3 = computeSeawaterDensityKgM3(baseT, effectiveSalinityPsu);
+  const aabwDensityKgM3 = computeSeawaterDensityKgM3(-0.5, 34.7);
+  const densityExcess = clamp((nadwDensityKgM3 - 1026.1) / 2.2, 0.12, 1.35);
+  const amocTransportSv = Number(clamp(18.5 * densityExcess * (1 - melt * 1.15), 2.5, 24.0).toFixed(1));
+  const strengthNorm = Number(clamp(amocTransportSv / 18.5, 0.14, 1.30).toFixed(2));
+  const europeTempAnomC = Number(((amocTransportSv - 18.5) * 0.28).toFixed(1));
+
+  let regimeTh = 'สายพานไหลแรงปกติ (NADW จมตัวดี)';
+  if (amocTransportSv < 9.5) {
+    regimeTh = 'สายพานอ่อนกำลังรุนแรง (เสี่ยงยุโรปเย็นลง)';
+  } else if (amocTransportSv < 14.5) {
+    regimeTh = 'สายพานชะลอตัว (น้ำจืดเจือจางความเค็ม)';
+  }
+
+  return {
+    northAtlTempC: Number(baseT.toFixed(1)),
+    northAtlSalinityPsu: Number(baseS.toFixed(2)),
+    greenlandMeltSv: Number(melt.toFixed(2)),
+    effectiveSalinityPsu,
+    nadwDensityKgM3,
+    aabwDensityKgM3,
+    amocTransportSv,
+    strengthNorm,
+    europeTempAnomC,
+    regimeTh,
+    summaryTh: `NADW ${nadwDensityKgM3.toFixed(2)} kg/m³ (S=${effectiveSalinityPsu.toFixed(2)} psu) • อัตราไหล ${amocTransportSv} Sv • ผลต่างอุณหภูมิยุโรป ${europeTempAnomC >= 0 ? '+' : ''}${europeTempAnomC}°C`
+  };
+}

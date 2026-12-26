@@ -4,10 +4,10 @@
  * Natural IPST Earth Science ว30162 Thai — Zero Emoji.
  */
 
-import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=18';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=18';
-import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=18';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=18';
+import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=19';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=19';
+import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=19';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=19';
 
 export const LAB_MISSIONS = [
   {

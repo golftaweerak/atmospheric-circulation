@@ -31,8 +31,59 @@ export function computeThermalCirculation({
   timeOfDay = 'day',
   season = 'summer',
   coastHour,
-  monsoonDeltaC
+  monsoonDeltaC,
+  valleyHour,
+  valleyTimeOfDay = 'day'
 } = {}) {
+  if (subMode === 'valley') {
+    const hasHour = valleyHour !== undefined && valleyHour !== null && Number.isFinite(Number(valleyHour));
+    const hr = hasHour ? ((Number(valleyHour) % 24) + 24) % 24 : (valleyTimeOfDay === 'night' ? 4 : 13);
+    const slopeTempC = Number((18.5 + 8.5 * Math.sin(((hr - 8.0) / 24) * Math.PI * 2)).toFixed(1));
+    const valleyAirTempC = Number((20.0 + 3.2 * Math.sin(((hr - 10.5) / 24) * Math.PI * 2)).toFixed(1));
+    const dtSlope = slopeTempC - valleyAirTempC;
+    const isCalm = hasHour && Math.abs(dtSlope) < 0.8;
+    const isDay = !isCalm && dtSlope > 0;
+    const isNight = !isCalm && dtSlope < 0;
+    const spd = isCalm ? 0 : Number(clamp(Math.abs(dtSlope) * 0.72, 0.5, 6.8).toFixed(1));
+    const hh = String(Math.floor(hr)).padStart(2, '0');
+    const mm = String(Math.round((hr - Math.floor(hr)) * 60)).padStart(2, '0');
+    const clockStr = `${hh}:${mm}`;
+    const ridgeCloudOpacity = isDay ? Number(clamp(dtSlope / 5.5, 0.25, 0.90).toFixed(2)) : 0;
+    const fogIntensity = isNight ? Number(clamp(Math.abs(dtSlope) / 4.2, 0.42, 0.95).toFixed(2)) : 0;
+    return {
+      subMode: 'valley',
+      valleyTimeOfDay: isDay ? 'day' : (isNight ? 'night' : 'calm'),
+      valleyHour: hr,
+      clockStr,
+      titleTh: isCalm
+        ? `ช่วงสลับลมหุบเขา–ภูเขา (${clockStr} • อากาศสงบ)`
+        : (isDay ? `ลมหุบเขา (Valley Breeze • ${clockStr})` : `ลมภูเขา (Mountain Breeze • ${clockStr})`),
+      leftLabelTh: 'ลาดเขา/สันเขา',
+      rightLabelTh: 'ก้นหุบเขา',
+      leftTempC: slopeTempC,
+      rightTempC: valleyAirTempC,
+      leftSurfacePressure: isCalm ? '—' : (isDay ? 'L' : 'H'),
+      rightSurfacePressure: isCalm ? '—' : (isDay ? 'H' : 'L'),
+      surfaceFlowDir: isCalm ? 0 : (isDay ? 1 : -1),
+      windSpeedMs: spd,
+      ridgeCloudOpacity,
+      fogIntensity,
+      stepsTh: isCalm
+        ? [`เวลา ${clockStr} น. อุณหภูมิลาดเขากับอากาศกลางหุบเขาใกล้เคียงกัน ลมกำลังสลับทิศ`]
+        : (isDay
+            ? [
+                '1. กลางวันลาดเขารับรังสีอาทิตย์ร้อนเร็วกว่าอากาศระดับเดียวกันกลางหุบเขา',
+                '2. อากาศเหนือลาดเขาขยายตัว ลอยไต่ขึ้นสู่สันเขา (ลมหุบเขา)',
+                '3. ไอน้ำควบแน่นก่อเมฆคิวมูลัสฟุ้งเหนือยอดเขาทั้งสองฝั่ง'
+              ]
+            : [
+                '1. กลางคืนยอดเขาคายความร้อนเร็ว ทำให้อากาศเหนือสันเขาเย็นและหนาแน่นสูง',
+                '2. อากาศเย็นจมตัวไหลลงตามลาดเขาสู่ก้นหุบเขา (ลมภูเขา)',
+                '3. เกิดแอ่งอากาศเย็นและชั้นหมอกในหุบเขายามเช้ามืด'
+              ])
+    };
+  }
+
   if (subMode === 'coast') {
     const hasHour = coastHour !== undefined && coastHour !== null && Number.isFinite(Number(coastHour));
     const hr = hasHour ? ((Number(coastHour) % 24) + 24) % 24 : (timeOfDay === 'night' ? 2 : 14);

@@ -6,21 +6,22 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=18';
-import { getStationClimograph } from './core/climate-data.js?v=18';
-import { computeWindForces } from './core/physics-wind.js?v=18';
-import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni } from './core/physics-ocean-enso.js?v=18';
-import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=18';
-import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=18';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=18';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=18';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=18';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=18';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=18';
-import { renderLiveCharts } from './render/charts.js?v=18';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=19';
+import { getStationClimograph } from './core/climate-data.js?v=19';
+import { computeWindForces } from './core/physics-wind.js?v=19';
+import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni, computeThermohalineState } from './core/physics-ocean-enso.js?v=19';
+import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=19';
+import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=19';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=19';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=19';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=19';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=19';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=19';
+import { renderLiveCharts } from './render/charts.js?v=19';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
+import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
@@ -44,7 +45,8 @@ const SUB_VIEWS = {
   mode4: [
     { key: '4A', label: 'กระแสน้ำโลก' },
     { key: '4C', label: 'น้ำผุด–น้ำจม' },
-    { key: '4B', label: 'แปซิฟิก ENSO' }
+    { key: '4B', label: 'แปซิฟิก ENSO' },
+    { key: '4D', label: 'สายพานน้ำลึก' }
   ]
 };
 
@@ -83,6 +85,12 @@ const DEFAULT_STATE = {
   tempRightC: 34,
   coastTimeOfDay: 'day',
   coastHour: 14,
+  valleyHour: 13,
+  valleyTimeOfDay: 'day',
+  thcTempC: 3.0,
+  thcSalinityPsu: 35.2,
+  greenlandMeltSv: 0.0,
+  spinThcGlobe: true,
   monsoonSeason: 'summer',
   monsoonDeltaC: 7,
   pressureCenterType: 'L',
@@ -150,7 +158,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
   const camera3d = {
     yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100,
+    localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0,
     ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
+    thcYawDeg: -28, thcPitchDeg: 20, thcZoom: 1.0,
     ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0,
     ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0
   };
@@ -298,8 +308,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   function isOrbitActive() {
     if (state.activeMode === 'mode1' && state.mode1SubView === '1A') return '1A';
+    if (state.activeMode === 'mode2' && state.mode2SubView === '2A' && (state.windSubMode === 'coast' || state.windSubMode === 'valley')) return '2A-3d';
     if (state.activeMode === 'mode3' && state.mode3SubView === '3A') return '3A';
     if (state.activeMode === 'mode4') {
+      if (state.mode4SubView === '4D') return '4D';
       if (state.mode4SubView === '4C' || (state.mode4SubView === '4A' && state.mode4AFocus === 'ekman')) return '4C';
       if (state.mode4SubView === '4B') return '4B';
       if (state.mode4SubView === '4A' && state.mode4AProjection !== 'map2d') return '4A';
@@ -331,7 +343,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       w: m.width,
       h: Math.max(160, m.height - m.topSafe - m.bottomSafe)
     };
-    const opts = { isDark: m.isDark, dpr: m.dpr, earth1AYawDeg: camera3d.earth1AYawDeg };
+    const opts = { isDark: m.isDark, dpr: m.dpr, earth1AYawDeg: camera3d.earth1AYawDeg, camera3d };
 
     if (state.activeMode === 'mode1') {
       renderMode1Radiation(ctx, stageRect, state, simTimeSec, opts);
@@ -509,6 +521,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - dt * 12) % 360 + 360) % 360;
       } else if (state.activeMode === 'mode4' && state.mode4SubView === '4A' && state.mode4AProjection !== 'map2d' && state.spinOceanGlobe !== false && state.gyreOmegaScale > 0.08) {
         camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg - dt * 2.8) % 360 + 360) % 360;
+      } else if (state.activeMode === 'mode4' && state.mode4SubView === '4D' && state.spinThcGlobe !== false) {
+        camera3d.thcYawDeg = ((camera3d.thcYawDeg - dt * 3.0) % 360 + 360) % 360;
       }
     }
     drawFrame(dt);
@@ -593,7 +607,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
     Object.assign(camera3d, {
       yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100,
+      localYawDeg: -16, localPitchDeg: 22, localZoom: 1.0,
       ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
+      thcYawDeg: 325, thcPitchDeg: 20, thcZoom: 1.0,
       ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0,
       ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0
     });
@@ -1379,6 +1395,43 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     renderQuickBar();
     drawCurrent();
   });
+  document.getElementById('chkSpinThcGlobe')?.addEventListener('change', (e) => {
+    state.spinThcGlobe = e.target.checked;
+    drawCurrent();
+  });
+  document.getElementById('slValleyHour')?.addEventListener('input', (e) => {
+    state.valleyHour = Number(e.target.value);
+    state.valleyTimeOfDay = (state.valleyHour >= 7.5 && state.valleyHour <= 17.5) ? 'day' : 'night';
+    syncControlsFromState();
+    drawCurrent();
+  });
+  document.getElementById('slThcTemp')?.addEventListener('input', (e) => {
+    state.thcTempC = Number(e.target.value);
+    syncReadouts();
+    drawCurrent();
+  });
+  document.getElementById('slThcSal')?.addEventListener('input', (e) => {
+    state.thcSalinityPsu = Number(e.target.value);
+    syncReadouts();
+    drawCurrent();
+  });
+  document.getElementById('slGreenlandMelt')?.addEventListener('input', (e) => {
+    state.greenlandMeltSv = Number(e.target.value);
+    syncReadouts();
+    drawCurrent();
+  });
+  document.getElementById('btnResetCam2A')?.addEventListener('click', () => {
+    Object.assign(camera3d, { localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0 });
+    drawCurrent();
+  });
+  document.getElementById('btnResetCam2ACoast')?.addEventListener('click', () => {
+    Object.assign(camera3d, { localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0 });
+    drawCurrent();
+  });
+  document.getElementById('btnResetCam4D')?.addEventListener('click', () => {
+    Object.assign(camera3d, { thcYawDeg: -28, thcPitchDeg: 20, thcZoom: 1.0 });
+    drawCurrent();
+  });
   document.getElementById('selStationA')?.addEventListener('change', (e) => { state.stationA = e.target.value; drawCurrent(); });
   document.getElementById('selStationB')?.addEventListener('change', (e) => { state.stationB = e.target.value; drawCurrent(); });
   document.getElementById('btnResetCam3D')?.addEventListener('click', () => {
@@ -1455,6 +1508,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   bindSeg('data-zone-overlay', 'zoneOverlay');
   bindSeg('data-wind-sub', 'windSubMode', syncContextualControls);
   bindSeg('data-coast-tod', 'coastTimeOfDay', () => { state.coastHour = state.coastTimeOfDay === 'night' ? 2 : 14; });
+  bindSeg('data-valley-tod', 'valleyTimeOfDay', () => { state.valleyHour = state.valleyTimeOfDay === 'night' ? 4 : 13; });
   bindSeg('data-monsoon', 'monsoonSeason', () => { state.monsoonDeltaC = state.monsoonSeason === 'winter' ? -18 : 7; });
   bindSeg('data-center-type', 'pressureCenterType');
   bindSeg('data-alt-mode', 'altitudeMode', syncContextualControls);
@@ -1488,6 +1542,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     setVal('slOzonePct', state.ozonePct);
     setVal('slAtmoLat', state.atmoLatDeg);
     setVal('slCoastHour', state.coastHour);
+    setVal('slValleyHour', state.valleyHour);
+    setVal('slThcTemp', state.thcTempC);
+    setVal('slThcSal', state.thcSalinityPsu);
+    setVal('slGreenlandMelt', state.greenlandMeltSv);
     setVal('slMonsoonDelta', state.monsoonDeltaC);
     setVal('slTempL', state.tempLeftC);
     setVal('slTempR', state.tempRightC);
@@ -1520,10 +1578,13 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     }
     const chkSpinOcean = document.getElementById('chkSpinOceanGlobe');
     if (chkSpinOcean) chkSpinOcean.checked = state.spinOceanGlobe !== false;
+    const chkSpinThc = document.getElementById('chkSpinThcGlobe');
+    if (chkSpinThc) chkSpinThc.checked = state.spinThcGlobe !== false;
     for (const [attr, key] of [
       ['data-zone-overlay', 'zoneOverlay'],
       ['data-wind-sub', 'windSubMode'],
       ['data-coast-tod', 'coastTimeOfDay'],
+      ['data-valley-tod', 'valleyTimeOfDay'],
       ['data-monsoon', 'monsoonSeason'],
       ['data-center-type', 'pressureCenterType'],
       ['data-alt-mode', 'altitudeMode'],
@@ -1568,6 +1629,16 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     setTxt('slOzonePctVal', `${state.ozonePct}%`);
     setTxt('slAtmoLatVal', `${state.atmoLatDeg}°`);
     setTxt('slCoastHourVal', formatHour(state.coastHour));
+    setTxt('slValleyHourVal', formatHour(state.valleyHour));
+    setTxt('slThcTempVal', `${Number(state.thcTempC).toFixed(1)}°C`);
+    setTxt('slThcSalVal', `${Number(state.thcSalinityPsu).toFixed(1)} psu`);
+    setTxt('slGreenlandMeltVal', `${Number(state.greenlandMeltSv).toFixed(2)} Sv`);
+    const thcInfo = computeThermohalineState({
+      northAtlTempC: state.thcTempC ?? 3.0,
+      northAtlSalinityPsu: state.thcSalinityPsu ?? 35.2,
+      greenlandMeltSv: state.greenlandMeltSv ?? 0.0
+    });
+    setTxt('acThcSummary', `${thcInfo.regimeTh} — ${thcInfo.summaryTh}`);
     setTxt('slMonsoonDeltaVal', `${state.monsoonDeltaC >= 0 ? '+' : ''}${state.monsoonDeltaC}°C`);
     setTxt('slTempLVal', `${state.tempLeftC}°C`);
     setTxt('slTempRVal', `${state.tempRightC}°C`);
@@ -1694,7 +1765,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (lastPinchDist && lastPinchDist > 8) {
           const scale = dist / lastPinchDist;
           if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom * scale));
+          else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom * scale));
           else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom * scale));
+          else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom * scale));
           else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom * scale));
           else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom * scale));
           scheduleCameraDraw();
@@ -1707,12 +1780,18 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const dy = e.clientY - ly;
       if (orbit === '1A') {
         camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - dx * 0.45) % 360 + 360) % 360;
+      } else if (orbit === '2A-3d') {
+        camera3d.localYawDeg -= dx * 0.45;
+        camera3d.localPitchDeg = Math.max(6, Math.min(72, camera3d.localPitchDeg + dy * 0.35));
       } else if (orbit === '3A') {
         camera3d.yawDeg -= dx * 0.45;
         camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + dy * 0.35));
       } else if (orbit === '4A') {
         camera3d.ocean4AYawDeg -= dx * 0.45;
         camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg + dy * 0.35));
+      } else if (orbit === '4D') {
+        camera3d.thcYawDeg -= dx * 0.45;
+        camera3d.thcPitchDeg = Math.max(-65, Math.min(65, camera3d.thcPitchDeg + dy * 0.35));
       } else if (orbit === '4C') {
         camera3d.ekmanYawDeg -= dx * 0.50;
         camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg + dy * 0.38));
@@ -1755,7 +1834,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       e.preventDefault();
       const dz = e.deltaY > 0 ? -0.08 : 0.08;
       if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + dz));
+      else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom + dz));
       else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + dz));
+      else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom + dz));
       else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom + dz));
       else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom + dz));
       scheduleCameraDraw();
@@ -1769,34 +1850,46 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       let handled = true;
       if (e.key === 'ArrowLeft') {
         if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '2A-3d') camera3d.localYawDeg -= stepYaw;
         else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg + stepYaw) % 360 + 360) % 360;
         else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4D') camera3d.thcYawDeg = ((camera3d.thcYawDeg + stepYaw) % 360 + 360) % 360;
         else if (orbit === '4C') camera3d.ekmanYawDeg -= stepYaw;
         else if (orbit === '4B') camera3d.ensoYawDeg -= stepYaw;
       } else if (e.key === 'ArrowRight') {
         if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '2A-3d') camera3d.localYawDeg += stepYaw;
         else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg - stepYaw) % 360 + 360) % 360;
         else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '4D') camera3d.thcYawDeg = ((camera3d.thcYawDeg - stepYaw) % 360 + 360) % 360;
         else if (orbit === '4C') camera3d.ekmanYawDeg += stepYaw;
         else if (orbit === '4B') camera3d.ensoYawDeg += stepYaw;
       } else if (e.key === 'ArrowUp' && orbit !== '1A') {
-        if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + stepPitch));
+        if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg + stepPitch));
+        else if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + stepPitch));
         else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg + stepPitch));
+        else if (orbit === '4D') camera3d.thcPitchDeg = Math.max(-65, Math.min(65, camera3d.thcPitchDeg + stepPitch));
         else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg + stepPitch));
         else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg + stepPitch));
       } else if (e.key === 'ArrowDown' && orbit !== '1A') {
-        if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg - stepPitch));
+        if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg - stepPitch));
+        else if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg - stepPitch));
         else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg - stepPitch));
+        else if (orbit === '4D') camera3d.thcPitchDeg = Math.max(-65, Math.min(65, camera3d.thcPitchDeg - stepPitch));
         else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg - stepPitch));
         else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg - stepPitch));
       } else if ((e.key === '+' || e.key === '=') && orbit !== '1A') {
-        if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + 0.08));
+        if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom + 0.08));
+        else if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + 0.08));
         else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + 0.08));
+        else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom + 0.08));
         else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom + 0.08));
         else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom + 0.08));
       } else if ((e.key === '-' || e.key === '_') && orbit !== '1A') {
-        if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom - 0.08));
+        if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom - 0.08));
+        else if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom - 0.08));
         else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom - 0.08));
+        else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom - 0.08));
         else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom - 0.08));
         else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom - 0.08));
       } else {
@@ -1848,6 +1941,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   window.addEventListener('pagehide', () => {
     stopLoop();
+    disposeStabilityDioramaEngine();
     disposeOceanDioramaEngine();
     disposeGlobeEngine();
   });

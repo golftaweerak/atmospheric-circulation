@@ -11,8 +11,14 @@
  * Zero Pill-Badge Rule & Pre-allocated Float32Array particle buffers.
  */
 
-import { computeEkmanTransport, computeENSOState, computeWalkerGeometry } from '../core/physics-ocean-enso.js?v=18';
-import { clamp } from '../core/physics-radiation.js?v=18';
+import {
+  computeEkmanTransport,
+  computeENSOState,
+  computeWalkerGeometry,
+  computeThermohalineState,
+  THC_BELT_PATHS
+} from '../core/physics-ocean-enso.js?v=19';
+import { clamp } from '../core/physics-radiation.js?v=19';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -20,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=18';
+} from './canvas-labels.js?v=19';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -1674,12 +1680,106 @@ function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpt
   }
 }
 
+function renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts, camera3d) {
+  const isDark = layoutOpts.isDark !== false;
+  const thc = computeThermohalineState({
+    northAtlTempC: state.thcTempC ?? 3.0,
+    northAtlSalinityPsu: state.thcSalinityPsu ?? 35.2,
+    greenlandMeltSv: state.greenlandMeltSv ?? 0.0
+  });
+  const yaw = Number(camera3d?.thcYawDeg ?? -28);
+  const pitch = clamp(Number(camera3d?.thcPitchDeg ?? 20), -65, 65);
+  const zoom = clamp(Number(camera3d?.thcZoom ?? 1.0), 0.72, 1.85);
+  const isShort = rect.h < 300;
+  const R = clamp(Math.min(rect.w * 0.34, rect.h * (isShort ? 0.34 : 0.39)), 54, 178) * zoom;
+  const cx = rect.x + rect.w * 0.50;
+  const cy = rect.y + rect.h * 0.50;
+
+  const rw = renderRealWorldGlobe(ctx, rect, {
+    cx,
+    cy,
+    radiusPx: R,
+    yawDeg: yaw,
+    pitchDeg: pitch,
+    signedTiltDeg: 0,
+    axialTiltDeg: 0,
+    sunDir: [0.62, 0.38, 0.68],
+    ambient: isDark ? 0.56 : 0.72,
+    beltMode: 0,
+    showClouds: false,
+    showAtmShell: false,
+    showLatRings: true,
+    showJets: false,
+    thermohalineLoops: THC_BELT_PATHS,
+    thcStrengthNorm: thc.strengthNorm,
+    isDark,
+    dpr: layoutOpts.dpr || 1,
+    timeSec
+  });
+
+  if (rw.rendered) {
+    const pPt = (lon, lat, r = 1.024) => rw.projectLatLon(lat, lon, r);
+    const markers = [
+      [-21, 62.5, 'NADW จมตัว (น้ำเย็นเค็ม)', '#38bdf8', 0, -10],
+      [-34, -66, 'AABW ก้นสมุทร', '#818cf8', 0, 10],
+      [-155, 42, 'ลอยตัวแปซิฟิก', '#fbbf24', 0, -10],
+      [72, -15, 'ลอยตัวอินเดีย', '#fbbf24', 0, -10],
+      [-60, 26, 'อุ่นผิวพื้น (Gulf)', '#fb923c', 0, -6],
+      [-32, -12, 'เย็นลึก (NADW)', '#93c5fd', 0, 6]
+    ];
+    for (const [lon, lat, txt, col, dx, dy] of markers) {
+      const p = pPt(lon, lat);
+      if (p.z < 0.22) continue;
+      labelQueue.push({
+        sx: p.sx + dx,
+        sy: p.sy + dy,
+        text: txt,
+        opts: { color: col, fontSize: 9.0, weight: '600', priority: 1 }
+      });
+    }
+  } else {
+    // Graceful Node fallback schematic
+    ctx.save();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - R * 0.65, cy - R * 0.2);
+    ctx.bezierCurveTo(cx - R * 0.2, cy - R * 0.6, cx + R * 0.4, cy - R * 0.5, cx + R * 0.5, cy - R * 0.1);
+    ctx.stroke();
+    ctx.strokeStyle = '#3b82f6';
+    ctx.beginPath();
+    ctx.moveTo(cx + R * 0.5, cy + R * 0.1);
+    ctx.bezierCurveTo(cx + R * 0.2, cy + R * 0.55, cx - R * 0.4, cy + R * 0.5, cx - R * 0.65, cy + R * 0.15);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  labelQueue.push({
+    sx: rect.x + rect.w * 0.5,
+    sy: rect.y + (isShort ? 8 : 14),
+    text: isShort
+      ? `สายพานน้ำลึก AMOC ${thc.amocTransportSv} Sv`
+      : `สายพานน้ำลึกโลก (Thermohaline) • ${thc.amocTransportSv} Sv • ${thc.regimeTh}`,
+    opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.6, priority: 1 }
+  });
+  if (!isShort) {
+    labelQueue.push({
+      sx: cx,
+      sy: rect.y + rect.h - 12,
+      text: `ส้มแดง: น้ำอุ่นเค็มผิวพื้น • น้ำเงินคราม: น้ำเย็นเค็มระดับลึก • ${thc.summaryTh}`,
+      opts: { tier: 'secondary', fontSize: 8.8, priority: 1 }
+    });
+  }
+}
+
 export function renderMode4OceanEnso(ctx, rect, state, dtSec = 0, timeSec = 0, layoutOpts = {}, camera3d = null) {
   const isDark = layoutOpts.isDark !== false;
   const labelQueue = [];
   const sub = state.mode4SubView || '4A';
 
-  if (sub === '4C' || (sub === '4A' && state.mode4AFocus === 'ekman')) {
+  if (sub === '4D') {
+    renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts, camera3d);
+  } else if (sub === '4C' || (sub === '4A' && state.mode4AFocus === 'ekman')) {
     renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOpts, camera3d);
   } else if (sub === '4A') {
     renderGyresMap(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d);

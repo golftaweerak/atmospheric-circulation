@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=18';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=18';
+} from '../core/physics-radiation.js?v=19';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=19';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -30,8 +30,8 @@ import {
   drawWaveWaterBody,
   drawTreeDetailed,
   drawSunDisc
-} from './canvas-labels.js?v=18';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=18';
+} from './canvas-labels.js?v=19';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=19';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 
 let lastBeamInsetHitBoxes = {
