@@ -693,7 +693,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v20'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v21'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -1098,7 +1098,7 @@ test('share v10: hybrid lab-switch transition loader (@view-transition, progress
     : path.resolve(ROOT_DIR, '..', '..', 'share');
   const shellCss = fs.readFileSync(path.join(shareDir, 'aurora-shell.css'), 'utf8');
   const sidebarJs = fs.readFileSync(path.join(shareDir, 'aurora-sidebar.js'), 'utf8');
-  assert.ok(shellCss.includes('@view-transition'), 'Must enable Cross-Document View Transitions');
+  assert.equal(shellCss.includes('@view-transition'), false, 'Must NOT enable cross-document @view-transition (prevents ViewTransition opt-in disabled error)');
   assert.ok(shellCss.includes('.gg-nav-progress') && shellCss.includes('.gg-nav-overlay'));
   assert.equal(/header\.app-header\.gg-topbar\s*\{[^}]*view-transition-name/.test(shellCss), false, 'Must NOT set view-transition-name on header.app-header.gg-topbar');
   assert.ok(sidebarJs.includes('export function initLabTransitionLoader()'));
