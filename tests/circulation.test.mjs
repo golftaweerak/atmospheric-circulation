@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
+  MESOPAUSE_RANGE_KM,
   HOMOSPHERE_TOP_KM,
   computeSolarDeclinationDeg,
   computeInsolationAtLatitude,
@@ -16,8 +17,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile
 } from '../js/core/physics-radiation.js';
-import { getLatitudeZones, KOPPEN_ZONES, getStationClimograph, compareStations } from '../js/core/climate-data.js';
-import { computeThermalCirculation, computeCoriolisParameter, computeWindForces, sampleIsobarFieldVelocity } from '../js/core/physics-wind.js';
+import { getLatitudeZones, KOPPEN_ZONES, THAI_CLIMOGRAPHS, classifyTropicalKoppen, getStationClimograph, compareStations } from '../js/core/climate-data.js';
+import { computeThermalCirculation, computeCoriolisParameter, computeWindForces, sampleIsobarFieldVelocity, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from '../js/core/physics-wind.js';
 import {
   CELL_DEFINITIONS,
   computeITCZLatitude,
@@ -34,14 +35,16 @@ import {
   THC_BELT_PATHS,
   computeSeawaterDensityKgM3,
   computeThermohalineState,
+  describeEkmanWindTh,
   computeEkmanTransport,
   computeENSOState,
   computeWalkerGeometry,
   oniToTradeWindPct,
-  tradeWindPctToOni
+  tradeWindPctToOni,
+  coupleBjerknesENSO
 } from '../js/core/physics-ocean-enso.js';
-import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from '../js/core/scenarios.js';
-import { LAB_MISSIONS, evaluateMission } from '../js/core/missions.js';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from '../js/core/scenarios.js';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from '../js/core/missions.js';
 import { getDefaultLayerVisibility, getCleanLabelColors, drawCleanLabel, labelCollisionGuard } from '../js/render/canvas-labels.js';
 import {
   renderMode1Radiation,
@@ -60,6 +63,7 @@ import { renderRealWorldGlobe, disposeGlobeEngine } from '../share/realworld/glo
 import { createGeoProjection } from '../share/realworld/cartography-engine.js';
 import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../share/realworld/cross-section-lighting.js';
 import { renderEkmanDiorama3D, renderEnsoDiorama3D, disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js';
+import { renderOrographicDiorama3D } from '../share/realworld/stability-diorama-engine.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readText = (rel) => fs.readFileSync(path.join(ROOT_DIR, rel), 'utf8');
@@ -239,10 +243,15 @@ test('Mode 2: 4-force balance flips rotation NH vs SH and removes cross-isobar a
   const defSurfH = computeWindForces({ pressureCenterType: 'H', pressureGradHpaPer100Km: 1.5, latDeg: 15, altitudeMode: 'surface', frictionCoeff: 0.35 });
   assert.ok(defUpperH.windSpeedMs > defSurfH.windSpeedMs && defUpperH.windSpeedMs < 65, `Realistic H wind speeds expected, got upper=${defUpperH.windSpeedMs}, surf=${defSurfH.windSpeedMs}`);
   const geoStorm = computeWindForces({ pressureCenterType: 'L', latDeg: 20, altitudeMode: 'geostrophic', isobarCurvaturePct: 100 });
-  assert.equal(geoStorm.isCurvedStorm, true);
+  assert.equal(geoStorm.isCurvedStorm, false, 'v30 strict PGF=CF lock forces straight isobars');
+  assert.equal(geoStorm.isobarCurvaturePct, 0);
   assert.equal(geoStorm.crossIsobarDeg, 0);
-  assert.ok(geoStorm.forces.centripetal.mag > 0, 'Curved PGF=CF storm must carry real centripetal acceleration');
-  assert.ok(Math.abs((geoStorm.forces.pgf.mag - geoStorm.forces.coriolis.mag) - geoStorm.forces.centripetal.mag) < 1e-9, 'Curved storm must satisfy Newton 2nd law |PGF - CF| = Fc');
+  assert.equal(geoStorm.forces.centripetal.mag, 0, 'v30 strict PGF=CF lock must have Fc = 0');
+  assert.equal(geoStorm.forces.friction.mag, 0, 'v30 strict PGF=CF lock must have friction = 0');
+  assert.ok(Math.abs(geoStorm.forces.pgf.mag - geoStorm.forces.coriolis.mag) < 1e-9, 'PGF === CF strictly');
+  const upperCurvedStorm = computeWindForces({ pressureCenterType: 'L', latDeg: 20, altitudeMode: 'upper', radiusKm: 600, isobarCurvaturePct: 33 });
+  assert.ok(upperCurvedStorm.forces.centripetal.mag > 0, 'Curved upper-level storm must carry real centripetal acceleration');
+  assert.ok(Math.abs((upperCurvedStorm.forces.pgf.mag - upperCurvedStorm.forces.coriolis.mag) - upperCurvedStorm.forces.centripetal.mag) < 1e-9, 'Curved upper-level storm must satisfy |PGF - CF| = Fc');
   const geoStraight = computeWindForces({ pressureCenterType: 'L', latDeg: 20, altitudeMode: 'geostrophic', isobarCurvaturePct: 0 });
   assert.equal(geoStraight.forces.centripetal.mag, 0);
   assert.ok(Math.abs(geoStraight.forces.pgf.mag - geoStraight.forces.coriolis.mag) < 1e-9);
@@ -597,6 +606,9 @@ test('v19: Valley/Mountain breeze day/night, THC density/meltwater slowdown, 0 l
   assert.equal(mc2.log.roundRects, 0);
   assert.equal(mc2.log.nanCoords, 0);
 
+  // 3D Orographic Diorama degrades gracefully in Node (no DOM/WebGL)
+  assert.equal(renderOrographicDiorama3D(makeMockCtx(), rect, { baseTempC: 30, baseRhPct: 78, mountainHeightKm: 2.5, windSpeedMs: 10, lclKm: 0.7, summitTempC: 13.8, hasCloud: true, hasRainShadow: true, rainRateMmHr: 12 }, {}, 0.5, { isDark: true }).rendered, false);
+
   // Zero Primitive Toys check on stability-diorama-engine.js
   const stabRaw = fs.readFileSync(path.join(shareDir, 'realworld', 'stability-diorama-engine.js'), 'utf8');
   const stabSrc = stabRaw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
@@ -612,8 +624,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=25'));
-  assert.ok(html.includes('./js/app.js?v=25'));
+  assert.ok(html.includes('./styles/main.css?v=31'));
+  assert.ok(html.includes('./js/app.js?v=31'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -640,8 +652,12 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('data-wind3d-preset="lower"'));
   assert.ok(html.includes('data-wind3d-preset="upper"'));
   assert.ok(html.includes('data-wind3d-preset="both"'));
-  assert.ok(html.includes('id="chkSurfWinds3DParam"'));
-  assert.ok(html.includes('id="chkUpperWinds3DParam"'));
+  assert.equal(html.includes('id="chkSurfWinds3DParam"'), false, 'v30 removes duplicate 3A wind checkbox');
+  assert.equal(html.includes('id="chkUpperWinds3DParam"'), false, 'v30 removes duplicate 3A wind checkbox');
+  assert.equal(html.includes('id="chkRotatingEarth"'), false, 'v30 removes duplicate 3A rotating checkbox');
+  assert.ok(html.includes('id="chkShowAllParams"'), 'v30 adds Show All Params switch');
+  assert.ok(html.includes('id="acGeoLockNote"'), 'v30 adds PGF=CF lock explanation note');
+  assert.ok(html.includes('id="acTermPopover"'), 'v30 adds offline glossary popover');
   assert.ok(html.includes('data-m4a-proj="globe3d"'));
   assert.ok(html.includes('data-m4a-proj="map2d"'));
   assert.ok(html.includes('data-ekman-cam="top"'));
@@ -693,7 +709,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v29'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v31'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -729,7 +745,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '19') {
+          } else if (m[2] !== '31') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1179,3 +1195,140 @@ test('v18 ZERO PRIMITIVE TOYS, 2048x1024 Earth textures, WebGL2 oceanGyres & zer
     }
   }
 });
+
+// --- v30 Comprehensive Physics, UX, Glossary & Acronym Hygiene Tests ---
+test('v30: strict PGF=CF lock, κ ∝ 1/r coupling, two-way Bjerknes ENSO, Köppen Af/Am/Aw & orographic invariance', () => {
+  // 1) Inverse curvature coupling κ ∝ 1/r
+  assert.equal(radiusKmToCurvaturePct(200), 100);
+  assert.equal(radiusKmToCurvaturePct(Infinity), 0);
+  assert.equal(curvaturePctToRadiusKm(0), Infinity);
+  assert.equal(curvaturePctToRadiusKm(100), 200);
+  assert.ok(radiusKmToCurvaturePct(400) > radiusKmToCurvaturePct(1200), 'Smaller radius must have larger curvature');
+  assert.ok(curvaturePctToRadiusKm(20) > curvaturePctToRadiusKm(50), 'Smaller curvature must have larger radius');
+
+  // Strict PGF = CF lock ignores caller friction and curvature
+  const locked = computeWindForces({
+    pressureCenterType: 'L',
+    latDeg: 30,
+    altitudeMode: 'geostrophic',
+    frictionCoeff: 0.65,
+    isobarCurvaturePct: 90,
+    radiusKm: 300
+  });
+  assert.equal(locked.frictionCoeff, 0);
+  assert.equal(locked.isobarCurvaturePct, 0);
+  assert.equal(locked.radiusKm, Infinity);
+  assert.equal(locked.forces.friction.mag, 0);
+  assert.equal(locked.forces.centripetal.mag, 0);
+  assert.ok(Math.abs(locked.forces.pgf.mag - locked.forces.coriolis.mag) < 1e-9);
+  assert.ok(locked.geostrophicLockReasonTh.length > 15);
+
+  // 2) Two-way Bjerknes coupling (trade wind <-> ONI <-> thermocline tilt)
+  const la = coupleBjerknesENSO({ tradeWindPct: 160, driver: 'tradeWind' });
+  const nu = coupleBjerknesENSO({ tradeWindPct: 100, driver: 'tradeWind' });
+  const el = coupleBjerknesENSO({ tradeWindPct: 40, driver: 'tradeWind' });
+  assert.ok(la.oniIndex <= -1.5 && la.enso.phase === 'la-nina');
+  assert.ok(Math.abs(nu.oniIndex) < 0.05 && nu.enso.phase === 'neutral');
+  assert.ok(el.oniIndex >= 1.5 && el.enso.phase === 'el-nino');
+  assert.ok(la.thermoclineTiltM > nu.thermoclineTiltM && nu.thermoclineTiltM > el.thermoclineTiltM);
+  const roundTrip = coupleBjerknesENSO({ oniIndex: el.oniIndex, driver: 'oni' });
+  assert.ok(Math.abs(roundTrip.tradeWindPct - 40) <= 2);
+
+  // 3) Köppen tropical classification matches ALL 4 Thai stations mathematically
+  for (const [id, st] of Object.entries(THAI_CLIMOGRAPHS)) {
+    const cls = classifyTropicalKoppen(st.months);
+    assert.equal(cls.koppen, st.koppen, `Station ${id} Köppen mismatch: data says ${cls.koppen}, label says ${st.koppen}`);
+    if (st.koppen === 'Af') {
+      assert.ok(cls.driestMonthMm >= 60, `Af station ${id} must have driestMonthMm >= 60, got ${cls.driestMonthMm}`);
+    }
+    if (st.koppen === 'Am') {
+      assert.ok(cls.driestMonthMm < 60 && cls.driestMonthMm >= cls.amThresholdMm, `Am station ${id} threshold check failed`);
+    }
+  }
+  const nakhon = getStationClimograph('nakhon-si');
+  assert.equal(nakhon.koppen, 'Af');
+  assert.ok(nakhon.driestMonthMm >= 60, 'Nakhon Si Thammarat every month >= 60 mm');
+
+  // 4) Orographic adiabatic lapse rates strictly invariant to windSpeedMs
+  const slowWind = computeOrographicProfile({ baseTempC: 30, baseRhPct: 82, mountainHeightKm: 3.5, windSpeedMs: 4 });
+  const fastWind = computeOrographicProfile({ baseTempC: 30, baseRhPct: 82, mountainHeightKm: 3.5, windSpeedMs: 20 });
+  assert.equal(slowWind.dryAdiabaticCPerKm, 9.8);
+  assert.equal(fastWind.dryAdiabaticCPerKm, 9.8);
+  assert.equal(slowWind.moistAdiabaticCPerKm, 5.5);
+  assert.equal(fastWind.moistAdiabaticCPerKm, 5.5);
+  assert.equal(slowWind.lclKm, fastWind.lclKm);
+  assert.equal(slowWind.summitTempC, fastWind.summitTempC);
+  assert.equal(slowWind.leewardTempC, fastWind.leewardTempC);
+  assert.equal(slowWind.leewardRhPct, fastWind.leewardRhPct);
+  assert.ok(fastWind.moistureFluxIndex > slowWind.moistureFluxIndex * 4);
+  assert.ok(fastWind.rainRateMmHr > slowWind.rainRateMmHr * 4);
+
+  // 5) Ekman labels, Mesopause 80-85 km, Mission solve lock, Glossary & Zero Acronyms
+  assert.equal(describeEkmanWindTh(0), 'ลมใต้ (พัดขึ้นเหนือ)');
+  assert.equal(describeEkmanWindTh(180), 'ลมเหนือ (พัดลงใต้)');
+  assert.deepEqual(MESOPAUSE_RANGE_KM, [80, 85]);
+  assert.equal(HOMOSPHERE_TOP_KM, 90);
+  assert.equal(canUnlockMissionSolve({ attempts: 0, hintViewed: false }), false);
+  assert.equal(canUnlockMissionSolve({ attempts: 1, hintViewed: false }), true);
+  assert.equal(canUnlockMissionSolve({ attempts: 0, hintViewed: true }), true);
+  for (const m of LAB_MISSIONS) {
+    assert.ok(typeof m.solveExplanationTh === 'string' && m.solveExplanationTh.length > 20, `Mission ${m.id} missing solveExplanationTh`);
+  }
+  const requiredTerms = ['ONI', 'psu', 'Sv', 'PGF = CF', 'ITCZ', 'Aw', 'Af', 'Am'];
+  for (const t of requiredTerms) {
+    assert.ok(GLOSSARY_TERMS[t] && GLOSSARY_TERMS[t].descTh.length > 15, `Missing glossary term ${t}`);
+  }
+  const forbiddenRe = /สสวท|สอวน|\bIPST\b|\bPOSN\b|ว30162/;
+  assert.equal(forbiddenRe.test(readText('index.html')), false, 'index.html must contain zero curriculum/olympiad acronyms');
+  assert.equal(forbiddenRe.test(JSON.stringify(GLOSSARY_TERMS)), false, 'GLOSSARY_TERMS must contain zero acronyms');
+  assert.equal(forbiddenRe.test(JSON.stringify(LAB_MISSIONS)), false, 'LAB_MISSIONS must contain zero acronyms');
+  assert.equal(forbiddenRe.test(JSON.stringify(DISCOVERY_SCENARIOS)), false, 'DISCOVERY_SCENARIOS must contain zero acronyms');
+});
+
+test('v30.1: Mode 3A ITCZ migrates across Jan/Jun/Dec even when axialTiltDeg=0, Quick Dock includes qSlMonth3, and #acChartsSheetBtn is accessible', () => {
+  const rect = { x: 0, y: 64, w: 960, h: 520 };
+  const cam = { yawDeg: 100, pitchDeg: 14, zoom: 1.0 };
+  const labelsByMonth = {};
+  for (const m of [0, 5, 11]) {
+    const c = makeMockCtx();
+    renderMode3Circulation3D(c, rect, {
+      mode3SubView: '3A',
+      monthIndex: m,
+      axialTiltDeg: 0, // simulate leftover Mode 1A zero-tilt experiment
+      omegaScale: 1.0,
+      rotatingEarth: true,
+      layers: { showSecondaryLabels: true, showSurfaceWinds3D: true, showUpperWinds3D: true, showAtmShell3D: true, showGlobeClouds3D: true }
+    }, cam, 0, 0.5, { isDark: true });
+    assert.equal(c.log.roundRects, 0);
+    const itczTxt = c.log.fillTexts.find((t) => t.startsWith('ITCZ '));
+    assert.ok(itczTxt, `Month ${m} must render ITCZ label`);
+    labelsByMonth[m] = itczTxt;
+  }
+  assert.ok(labelsByMonth[0].includes('S'), `Jan ITCZ should be in SH, got ${labelsByMonth[0]}`);
+  assert.ok(labelsByMonth[5].includes('N'), `Jun ITCZ should be in NH, got ${labelsByMonth[5]}`);
+  assert.ok(labelsByMonth[11].includes('S'), `Dec ITCZ should be in SH, got ${labelsByMonth[11]}`);
+  assert.notEqual(labelsByMonth[0], labelsByMonth[5]);
+  assert.notEqual(labelsByMonth[0], labelsByMonth[11]);
+
+  const appSrc = readText('js/app.js');
+  assert.ok(appSrc.includes("slider('qSlMonth3', 'เดือน (ITCZ)'"), 'Mode 3A Quick Control must include month slider');
+  assert.ok(appSrc.includes("b.getAttribute('data-q-w3d') === mode"), 'data-q-w3d active sync must match exact mode');
+  const html = readText('index.html');
+  assert.equal(/id="acChartsSheetBtn"[^>]*\bhidden\b/.test(html), false, '#acChartsSheetBtn must not carry static hidden attribute');
+});
+
+test('Round B physics regression: straight-isobar surface wind summary reflects kf > 0 and cross-isobar angle', () => {
+  const sum = computeDynamicMechanismSummary({
+    activeMode: 'mode2',
+    mode2SubView: '2B',
+    altitudeMode: 'surface',
+    isobarCurvaturePct: 0,
+    frictionCoeff: 0.35,
+    latDeg: 15,
+    pressureCenterType: 'L',
+    pressureGradHpa: 1.5
+  });
+  assert.equal(/\bkf = 0(?![.\d])/.test(sum.bodyTh), false, 'Surface wind with kf > 0 must not claim kf = 0');
+  assert.match(sum.bodyTh, /kf = 0\.35/);
+});
+

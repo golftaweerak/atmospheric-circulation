@@ -1,7 +1,7 @@
 /**
  * Mode 4 Pure Physics: Global Ocean Gyres, Warm/Cold Currents,
  * Coastal Ekman Transport (Upwelling / Downwelling), and Pacific ENSO (ONI).
- * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
+ * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
 function clamp(v, lo, hi) {
@@ -22,6 +22,26 @@ export const WORLD_CURRENTS = [
 ];
 
 /**
+ * Describes meteorological wind direction using both origin ("from") and destination ("blowing to")
+ * so students never confuse "ลมใต้" (southerly wind from the South) with "พัดลงใต้" (blowing southward).
+ */
+export function describeEkmanWindTh(windDirDeg = 0) {
+  const wDir = ((Number(windDirDeg) % 360) + 360) % 360;
+  const sector = Math.round(wDir / 45) % 8;
+  const labels = [
+    'ลมใต้ (พัดขึ้นเหนือ)',
+    'ลมตะวันตกเฉียงใต้ (พัดไป NE)',
+    'ลมตะวันตก (พัดไปตะวันออก)',
+    'ลมตะวันตกเฉียงเหนือ (พัดไป SE)',
+    'ลมเหนือ (พัดลงใต้)',
+    'ลมตะวันออกเฉียงเหนือ (พัดไป SW)',
+    'ลมตะวันออก (พัดไปตะวันตก)',
+    'ลมตะวันออกเฉียงใต้ (พัดไป NW)'
+  ];
+  return labels[sector];
+}
+
+/**
  * Computes net Ekman transport direction (+90° right in NH, -90° left in SH)
  * and resulting coastal upwelling vs downwelling.
  */
@@ -29,6 +49,7 @@ export function computeEkmanTransport({ windDirDeg = 0, latDeg = -15, coastSide 
   const lat = clamp(latDeg, -85, 85);
   const wDir = ((Number(windDirDeg) % 360) + 360) % 360;
   const wSpd = clamp(windSpeedMs, 0, 25);
+  const windLabelTh = describeEkmanWindTh(wDir);
   const isNorth = lat >= 0;
   const isEq = Math.abs(lat) < 2;
   const surfaceCurrentDirDeg = isEq ? wDir : (wDir + (isNorth ? 45 : -45) + 360) % 360;
@@ -47,6 +68,7 @@ export function computeEkmanTransport({ windDirDeg = 0, latDeg = -15, coastSide 
 
   return {
     windDirDeg: wDir,
+    windLabelTh,
     windSpeedMs: wSpd,
     latDeg: lat,
     coastSide,
@@ -57,10 +79,10 @@ export function computeEkmanTransport({ windDirDeg = 0, latDeg = -15, coastSide 
     labelTh: Math.abs(lat) < 2
       ? 'เส้นศูนย์สูตร 0° — ไม่มีแรงคอริออลิส (ไม่เกิดน้ำผุด–น้ำจม)'
       : (regime === 'upwelling'
-          ? 'น้ำผุด (Upwelling) — ผิวหน้าเบี่ยง 45° / สุทธิ 90° ออกฝั่ง น้ำเย็นผุดขึ้น'
+          ? `น้ำผุด (Upwelling) — ${windLabelTh} • ผิวหน้าเบี่ยง 45° / สุทธิ 90° ออกฝั่ง น้ำเย็นผุดขึ้น`
           : (regime === 'downwelling'
-              ? 'น้ำจม (Downwelling) — ผิวหน้าเบี่ยง 45° / สุทธิ 90° เข้าฝั่ง น้ำอุ่นสะสม'
-              : 'กระแสน้ำเคลื่อนที่ขนานชายฝั่ง'))
+              ? `น้ำจม (Downwelling) — ${windLabelTh} • ผิวหน้าเบี่ยง 45° / สุทธิ 90° เข้าฝั่ง น้ำอุ่นสะสม`
+              : `${windLabelTh} • กระแสน้ำเคลื่อนที่ขนานชายฝั่ง`))
   };
 }
 
@@ -102,6 +124,26 @@ export function oniToTradeWindPct(oniIndex = 0) {
 export function tradeWindPctToOni(pct = 100) {
   const strength = clamp(Number(pct) / 100, 0.15, 1.85);
   return Number(clamp((1 - strength) / 0.34, -2.5, 2.5).toFixed(2));
+}
+
+/**
+ * Two-way Bjerknes feedback coupling between Pacific Trade Winds (%) and ONI (°C).
+ * Adjusting either slider keeps tradeWindPct, oniIndex, and thermocline tilt physically consistent.
+ */
+export function coupleBjerknesENSO({ oniIndex = 0, tradeWindPct = 100, driver = 'oni' } = {}) {
+  const oni = driver === 'tradeWind'
+    ? tradeWindPctToOni(clamp(tradeWindPct, 15, 185))
+    : Number(clamp(oniIndex, -2.5, 2.5).toFixed(2));
+  const pct = driver === 'tradeWind'
+    ? Math.round(clamp(tradeWindPct, 15, 185))
+    : oniToTradeWindPct(oni);
+  const enso = computeENSOState(oni);
+  return {
+    oniIndex: enso.oniIndex,
+    tradeWindPct: pct,
+    thermoclineTiltM: enso.westThermoclineM - enso.eastThermoclineM,
+    enso
+  };
 }
 
 /**

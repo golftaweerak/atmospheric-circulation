@@ -1,13 +1,17 @@
 /**
  * Interactive Auto-Graded Lab Missions (v11) — 8 Missions across Modes 1–4.
  * Pure JS (zero DOM/Canvas imports). Evaluated live from physics engines.
- * Natural IPST Earth Science ว30162 Thai — Zero Emoji.
+ * Natural Thai (Standard Textbook Reference) — Zero Emoji.
  */
 
-import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=19';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=19';
-import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=19';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=19';
+import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=31';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=31';
+import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=31';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=31';
+
+export function canUnlockMissionSolve({ attempts = 0, hintViewed = false } = {}) {
+  return Boolean(Number(attempts) >= 1 || hintViewed);
+}
 
 export const LAB_MISSIONS = [
   {
@@ -19,6 +23,7 @@ export const LAB_MISSIONS = [
     titleTh: 'ฤดูร้อนขั้วโลก & คืนขั้วโลก',
     goalTh: 'ปรับแกนโลกเอียง เดือนครีษมายัน (มิ.ย.) และเลื่อนละติจูดวัดไปยังขั้วโลกใต้ที่เกิดกลางคืนตลอด 24 ชม.',
     hintTh: 'ตั้งมุมเอียงแกนโลก ≥ 23° เลือกเดือน มิ.ย. แล้วลากละติจูดวัดไปทางซีกโลกใต้เกิน 67°S (หรือ ≥ 20° เกิน 70°S)',
+    solveExplanationTh: 'เมื่อแกนโลกเอียง 23.5° ในเดือน มิ.ย. แสงดวงอาทิตย์ตั้งฉากที่ 23.5°N ทำให้บริเวณละติจูดต่ำกว่า 66.5°S ไม่ได้รับแสงอาทิตย์ตลอด 24 ชม. เกิดกลางคืนขั้วโลก',
     startPatch: { monthIndex: 2, axialTiltDeg: 0, probeLatDeg: 15, zoneOverlay: 'latitude' },
     solvePatch: { monthIndex: 5, axialTiltDeg: 23.5, probeLatDeg: -75, zoneOverlay: 'latitude' }
   },
@@ -31,6 +36,7 @@ export const LAB_MISSIONS = [
     titleTh: 'สร้างเงาฝนและยอดเขาหิมะ',
     goalTh: 'ปรับความสูงภูเขา ความชื้นหน้ารับลม และอุณหภูมิฐานเขาให้เกิดเมฆฝน หิมะบนยอดเขา และเขตเงาฝนด้านหลังเขาแห้ง',
     hintTh: 'เพิ่มความสูงเขา ≥ 4 km เพิ่มความชื้นหน้ารับลม ≥ 80% และลดอุณหภูมิฐานเขาเป็น 20–24°C',
+    solveExplanationTh: 'อากาศชื้นยกตัวข้ามยอดเขาสูง 4.2 km จะควบแน่นเป็นเมฆฝนและสูญเสียไอน้ำด้านหน้ารับลม ยอดเขาเย็นต่ำกว่า 0°C จึงมีหิมะ และเมื่อลมแห้งจมตัวด้านหลังเขาจะอุ่นขึ้นเร็ว (9.8 °C/km) เกิดเขตเงาฝน',
     startPatch: { mountainHeightKm: 1.0, baseRhPct: 45, baseTempC: 34, windSpeedMs: 8 },
     solvePatch: { mountainHeightKm: 4.2, baseRhPct: 86, baseTempC: 24, windSpeedMs: 14 }
   },
@@ -43,6 +49,7 @@ export const LAB_MISSIONS = [
     titleTh: 'สลับลมทะเลเป็นลมบกยามค่ำคืน',
     goalTh: 'เปลี่ยนจากลมทะเลกลางวันเป็นลมบกช่วงกลางคืน โดยลมผิวพื้นต้องพัดจากแผ่นดินออกสู่ทะเล',
     hintTh: 'อยู่ในฉาก "ชายหาด" แล้วเลื่อนเวลาไปช่วง 21:30–05:30 น. เพื่อให้อุณหภูมิน้ำทะเลอุ่นกว่าชายฝั่ง',
+    solveExplanationTh: 'กลางคืนพื้นดินคายความร้อนเร็วกว่าทะเล ทำให้อากาศเหนือทะเลอุ่นกว่าและเกิดความกดอากาศต่ำ (L) ขณะที่เหนือฝั่งเป็นความกดอากาศสูง (H) ลมบกจึงพัดจากฝั่งออกสู่ทะเล',
     startPatch: { windSubMode: 'coast', coastHour: 14, coastTimeOfDay: 'day' },
     solvePatch: { windSubMode: 'coast', coastHour: 2, coastTimeOfDay: 'night' }
   },
@@ -52,11 +59,12 @@ export const LAB_MISSIONS = [
     mode: 'mode2',
     subView: '2B',
     categoryTh: 'ไอโซบาร์ & พายุหมุน',
-    titleTh: 'สร้างพายุหมุนจากสมดุล PGF ≈ CF',
-    goalTh: 'ปรับความโค้งไอโซบาร์ของหย่อม L ในโหมด PGF = CF จนกลายเป็นพายุหมุนที่มีแรงสู่ศูนย์กลางชัดเจน',
-    hintTh: 'เลือก "หย่อม L" + โหมด "PGF = CF" คงความชันราว 1.5 hPa/100km เพิ่มความโค้งเป็น 100% ละติจูด ≥ 30° และรัศมี ≥ 1000 km',
-    startPatch: { pressureCenterType: 'L', altitudeMode: 'geostrophic', isobarCurvaturePct: 0, latDeg: 20, pressureGradHpa: 1.5, stormRadiusKm: 800, windHemiView: 'nh' },
-    solvePatch: { pressureCenterType: 'L', altitudeMode: 'geostrophic', isobarCurvaturePct: 100, latDeg: 35, pressureGradHpa: 1.5, stormRadiusKm: 1200, windHemiView: 'nh' }
+    titleTh: 'สร้างพายุหมุนจากลมระดับบน (PGF ≈ CF)',
+    goalTh: 'สลับจากลมจีโอสโตรฟิกเส้นตรง (PGF = CF) ไปเป็นลมระดับบนที่มีความโค้งไอโซบาร์จนเกิดแรงสู่ศูนย์กลางชัดเจนแต่ใกล้สมดุล PGF ≈ CF',
+    hintTh: 'เลือก "หย่อม L" + "ลมระดับบน" คงความชันราว 1.5 hPa/100km ตั้งละติจูด ≥ 30° และรัศมีวงไอโซบาร์ ≥ 1000 km (ความโค้ง > 0%)',
+    solveExplanationTh: 'โหมด PGF = CF บังคับไอโซบาร์ตรงขนาน (ความโค้ง 0%, Fc = 0) เมื่อเปลี่ยนเป็นลมระดับบนที่มีรัศมีโค้งกว้าง 1200 km ที่ละติจูด 35°N จะเกิดแรงสู่ศูนย์กลางขนาดเล็ก (Fc > 0) หมุนเป็นพายุใกล้สมดุลจีโอสโตรฟิก',
+    startPatch: { pressureCenterType: 'L', altitudeMode: 'geostrophic', isobarCurvaturePct: 0, latDeg: 20, pressureGradHpa: 1.5, stormRadiusKm: 600, windHemiView: 'nh', frictionCoeff: 0 },
+    solvePatch: { pressureCenterType: 'L', altitudeMode: 'upper', isobarCurvaturePct: 17, latDeg: 35, pressureGradHpa: 1.5, stormRadiusKm: 1200, windHemiView: 'nh', frictionCoeff: 0 }
   },
   {
     id: 'm5-compress-hadley',
@@ -67,6 +75,7 @@ export const LAB_MISSIONS = [
     titleTh: 'เร่งการหมุนโลกบีบเซลล์แฮดลีย์ & เปิดลมชั้นบน',
     goalTh: 'เร่งอัตราหมุนโลกให้เซลล์แฮดลีย์หดแคบกว่า 25° พร้อมเปิดแสดงลมชั้นบนและเปลือกบรรยากาศ 3 มิติ',
     hintTh: 'ลาก "อัตราการหมุนของโลก (Ω)" ไปที่ ≥ 1.6× แล้วเปิดสวิตช์ "ลมชั้นบน & กระแสลมกรด" กับ "เปลือกบรรยากาศ 3 มิติ" ในเมนูแสดงผล',
+    solveExplanationTh: 'เมื่อโลกหมุนเร็วขึ้น แรงคอริออลิสเพิ่มขึ้น ทำให้ลมที่ไหลออกสู่ขั้วโลกเบี่ยงทิศเร็วขึ้น เซลล์แฮดลีย์จึงหดแคบลงต่ำกว่า 25° และกระแสลมกรดชั้นบนปรากฏชัดเจนขึ้น',
     startPatch: { omegaScale: 0, rotatingEarth: false, layers: { showUpperWinds3D: false, showAtmShell3D: false } },
     solvePatch: { omegaScale: 1.8, rotatingEarth: true, layers: { showUpperWinds3D: true, showAtmShell3D: true } }
   },
@@ -79,6 +88,7 @@ export const LAB_MISSIONS = [
     titleTh: 'สำรวจฝนทิ้งช่วง ก.ค. และร่องมรสุม',
     goalTh: 'เลื่อนเดือนไปช่วงฝนทิ้งช่วงเดือน ก.ค. ให้ร่องมรสุมเลื่อนขึ้นเหนือ 22°N และปรับกำลังลมมรสุมไม่ต่ำกว่า 100%',
     hintTh: 'เลือกเดือน ก.ค. (เดือนที่ 7) และลากสไลเดอร์ "กำลังความต่างความร้อนบก–ทะเล" ไปที่ ≥ 100%',
+    solveExplanationTh: 'เดือน ก.ค. ดวงอาทิตย์เคลื่อนขึ้นเหนือสุด ร่องมรสุม (ITCZ) จึงเลื่อนขึ้นเหนือประเทศไทยไปทางจีนตอนใต้ ทำให้ฝนในไทยตอนบนลดลงชั่วคราว (ฝนทิ้งช่วง)',
     startPatch: { monthIndex: 0, monsoonStrength: 0.7 },
     solvePatch: { monthIndex: 6, monsoonStrength: 1.1 }
   },
@@ -90,7 +100,8 @@ export const LAB_MISSIONS = [
     categoryTh: 'น้ำผุด–น้ำจม',
     titleTh: 'กระตุ้นน้ำผุดอุดมสมบูรณ์ชายฝั่งเปรู',
     goalTh: 'ตั้งเงื่อนไขซีกโลกใต้และทิศลมขนานชายฝั่งเปรูให้เกิดการขนส่งเอ็กแมนพัดน้ำออกฝั่ง (น้ำผุดกำลังแรง)',
-    hintTh: 'เปิดแถบ "น้ำผุด–น้ำจม" ตั้งละติจูดซีกโลกใต้ 15°S–45°S ทิศลม 0° (พัดขึ้นเหนือ) และเพิ่มความเร็วลม ≥ 12 m/s',
+    hintTh: 'เปิดแถบ "น้ำผุด–น้ำจม" ตั้งละติจูดซีกโลกใต้ 15°S–45°S เลือก "ลมใต้ (พัดขึ้นเหนือ)" (0°) และเพิ่มความเร็วลม ≥ 12 m/s',
+    solveExplanationTh: 'ในซีกโลกใต้ ลมใต้ (พัดขึ้นเหนือ 0°) ขนานชายฝั่งเปรู ทำให้แรงคอริออลิสเบี่ยงมวลน้ำสุทธิไปทางซ้าย (90° ออกนอกฝั่ง) น้ำเย็นที่มีธาตุอาหารจากชั้นล่างจึงผุดขึ้นมาแทนที่',
     startPatch: { mode4SubView: '4C', mode4AFocus: 'ekman', ekmanLatDeg: 15, ekmanWindDirDeg: 180, ekmanWindSpeedMs: 6 },
     solvePatch: { mode4SubView: '4C', mode4AFocus: 'ekman', ekmanLatDeg: -15, ekmanWindDirDeg: 0, ekmanWindSpeedMs: 14 }
   },
@@ -103,6 +114,7 @@ export const LAB_MISSIONS = [
     titleTh: 'ลดลมค้ากระตุ้นเอลนีโญรุนแรง',
     goalTh: 'ลดกำลังลมค้าแปซิฟิกจนดัชนี ONI พุ่งสูงถึงระดับเอลนีโญรุนแรง เทอร์โมไคลน์เปรูจมลึก และน้ำผุดอ่อนกำลัง',
     hintTh: 'ลาก "กำลังลมค้า" ลงต่ำกว่า 50% (หรือลากดัชนี ONI ไปที่ ≥ +1.5 °C)',
+    solveExplanationTh: 'ตามกลไกป้อนกลับบเยอร์กเนส (Bjerknes feedback) เมื่อลมค้าอ่อนกำลัง มวลน้ำอุ่นไหลกลับไปแปซิฟิกตะวันออก ทำให้ดัชนี ONI สูงขึ้น เทอร์โมไคลน์หน้าเปรูจมลึก และน้ำผุดลดลงอย่างมาก',
     startPatch: { oniIndex: -1.2 },
     solvePatch: { oniIndex: 1.8 }
   }
@@ -161,11 +173,13 @@ export function evaluateMission(missionId, state = {}) {
       radiusKm: state.stormRadiusKm ?? 600,
       isobarCurvaturePct: state.isobarCurvaturePct ?? 0
     });
-    const isGeoL = fs.pressureCenterType === 'L' && fs.altitudeMode === 'geostrophic';
+    const isUpperL = fs.pressureCenterType === 'L' && fs.altitudeMode === 'upper';
+    const hasCurvature = fs.isobarCurvaturePct > 0 && Number.isFinite(fs.radiusKm);
+    const isNearGeo = Boolean(fs.isNearGeostrophicStorm && fs.forces.centripetal.mag > 0);
     criteria = [
-      { id: 'mode', labelTh: 'หย่อม L โหมด PGF = CF', passed: isGeoL, valueTh: `${fs.pressureCenterType === 'L' ? 'หย่อม L' : 'บริเวณ H'} • ${fs.altitudeMode === 'geostrophic' ? 'PGF = CF' : (fs.altitudeMode === 'upper' ? 'ลมบน' : 'ผิวพื้น')}` },
-      { id: 'curved', labelTh: 'โค้งไอโซบาร์จนเป็นพายุหมุน', passed: Boolean(fs.isCurvedStorm), valueTh: `${fs.isobarCurvaturePct}%` },
-      { id: 'balance', labelTh: 'สมดุลใกล้จีโอสโตรฟิก (แรงสู่ศูนย์กลาง > 0)', passed: Boolean(fs.isNearGeostrophicStorm && fs.forces.centripetal.mag > 0), valueTh: !fs.isCurvedStorm ? 'ยังเป็นเส้นตรง (Fc = 0)' : (fs.isNearGeostrophicStorm ? 'PGF ≈ CF' : 'Fc ยังสูง') }
+      { id: 'mode', labelTh: 'หย่อม L โหมดลมระดับบน', passed: isUpperL, valueTh: `${fs.pressureCenterType === 'L' ? 'หย่อม L' : 'บริเวณ H'} • ${fs.altitudeMode === 'geostrophic' ? 'PGF = CF' : (fs.altitudeMode === 'upper' ? 'ลมบน' : 'ผิวพื้น')}` },
+      { id: 'curved', labelTh: 'ไอโซบาร์โค้ง (r ≥ 1000 km)', passed: hasCurvature && fs.radiusKm >= 1000, valueTh: hasCurvature ? `r = ${fs.radiusKm} km (${fs.isobarCurvaturePct}%)` : 'เส้นตรง (r → ∞)' },
+      { id: 'balance', labelTh: 'สมดุลใกล้จีโอสโตรฟิก (Fc > 0)', passed: isNearGeo, valueTh: !hasCurvature ? 'Fc = 0 (เส้นตรง)' : (isNearGeo ? 'PGF ≈ CF' : 'Fc ยังสูง') }
     ];
   } else if (missionId === 'm5-compress-hadley') {
     const om = Number(state.omegaScale ?? 1.0);
@@ -174,7 +188,7 @@ export function evaluateMission(missionId, state = {}) {
     const hasShell = Boolean(state.layers?.showAtmShell3D);
     criteria = [
       { id: 'omega', labelTh: 'อัตราหมุน ≥ 1.6× (แฮดลีย์ < 25°)', passed: om >= 1.6 && b.latHadley < 25, valueTh: `${om.toFixed(1)}× (${b.latHadley.toFixed(1)}°)` },
-      { id: 'upper', labelTh: 'เปิดแสดงลมชั้นบน & เจ็ต', passed: hasUpper, valueTh: hasUpper ? 'เปิด' : 'ปิด' },
+      { id: 'upper', labelTh: 'เปิดแสดงลมชั้นบน & กระแสลมกรด', passed: hasUpper, valueTh: hasUpper ? 'เปิด' : 'ปิด' },
       { id: 'shell', labelTh: 'เปิดเปลือกบรรยากาศ 3 มิติ', passed: hasShell, valueTh: hasShell ? 'เปิด' : 'ปิด' }
     ];
   } else if (missionId === 'm6-july-dry-spell') {

@@ -6,18 +6,18 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=19';
-import { getStationClimograph } from './core/climate-data.js?v=19';
-import { computeWindForces } from './core/physics-wind.js?v=19';
-import { computeENSOState, oniToTradeWindPct, tradeWindPctToOni, computeThermohalineState } from './core/physics-ocean-enso.js?v=19';
-import { DISCOVERY_SCENARIOS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=19';
-import { LAB_MISSIONS, evaluateMission } from './core/missions.js?v=19';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=19';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=19';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=19';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=19';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=19';
-import { renderLiveCharts } from './render/charts.js?v=19';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=31';
+import { getStationClimograph } from './core/climate-data.js?v=31';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=31';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=31';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=31';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=31';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=31';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=31';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=31';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=31';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=31';
+import { renderLiveCharts } from './render/charts.js?v=31';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
@@ -25,7 +25,32 @@ import { disposeStabilityDioramaEngine } from '../share/realworld/stability-dior
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
+const SHOW_ALL_PARAMS_KEY = 'ac_show_all_params_v1';
 const SPEEDS = [0.5, 1, 2];
+
+const ADVANCED_KEYS_BY_SUBVIEW = {
+  '1A': ['axialTiltDeg', 'zoneOverlay'],
+  '1B': ['cloudCoverPct', 'aerosolPct', 'customAlbedo'],
+  '1D': ['baseTempC', 'windSpeedMs'],
+  '1C': ['atmoLatDeg'],
+  '2A': [],
+  '2B': ['windHemiView', 'pressureGradHpa', 'isobarCurvaturePct', 'stormRadiusKm', 'frictionCoeff'],
+  '3A': ['spinGlobe3D'],
+  '3B': ['monsoonStrength'],
+  '4A': ['gyreOmegaScale', 'spinOceanGlobe'],
+  '4C': ['ekmanWindDirDeg', 'ekmanWindSpeedMs', 'ekmanCamPreset'],
+  '4B': ['ensoCamPreset'],
+  '4D': ['thcSalinityPsu', 'spinThcGlobe'],
+  charts: ['monthIndex', 'axialTiltDeg', 'pressureGradHpa', 'oniIndex']
+};
+
+function setBtnActive(btn, active) {
+  if (!btn) return;
+  const on = Boolean(active);
+  btn.classList.toggle('is-active', on);
+  btn.classList.toggle('active', on);
+  btn.setAttribute('aria-pressed', String(on));
+}
 
 const SUB_VIEWS = {
   mode1: [
@@ -99,13 +124,17 @@ const DEFAULT_STATE = {
   latDeg: 15,
   pressureGradHpa: 1.5,
   stormRadiusKm: 600,
-  isobarCurvaturePct: 0,
+  isobarCurvaturePct: 33,
+  lastSurfaceFriction: 0.35,
   frictionCoeff: 0.35,
   omegaScale: 1.0,
   rotatingEarth: true,
   spinGlobe3D: true,
   monsoonStrength: 1.0,
   oniIndex: 0,
+  tradeWindPct: 100,
+  ekmanCamPreset: 'iso',
+  ensoCamPreset: 'iso',
   stationA: 'chiang-mai',
   stationB: 'nakhon-si',
   playing: false,
@@ -158,6 +187,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
   const camera3d = {
     yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100,
+    oroYawDeg: -10, oroPitchDeg: 17, oroZoom: 1.0,
     localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0,
     ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
     thcYawDeg: -28, thcPitchDeg: 20, thcZoom: 1.0,
@@ -167,6 +197,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   let isDragging3D = false;
   let userClosedMech = false;
   let activeMissionId = null;
+  let missionAttemptCount = 0;
+  let missionHintViewed = false;
+  let missionSolveRevealed = false;
+  let showAllParams = false;
+  try { showAllParams = localStorage.getItem(SHOW_ALL_PARAMS_KEY) === '1'; } catch { /* ignore */ }
   const validMissionIds = new Set(LAB_MISSIONS.map((m) => m.id));
   let completedMissions = new Set();
   try {
@@ -182,6 +217,21 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   const missionHud = document.getElementById('acMissionHud');
   const missionHudBody = document.getElementById('acMissionHudBody');
   const missionHudHint = document.getElementById('acMissionHudHint');
+  const missionHudExplain = document.getElementById('acMissionHudExplain');
+  const missionSolveBtn = document.getElementById('acMissionSolveBtn');
+  const recordMissionAttempt = () => {
+    if (!activeMissionId) return;
+    missionAttemptCount += 1;
+    syncMissionSolveButton();
+  };
+  const syncMissionSolveButton = (isComplete = false) => {
+    if (!missionSolveBtn) return;
+    const unlocked = isComplete || canUnlockMissionSolve({ attempts: missionAttemptCount, hintViewed: missionHintViewed });
+    missionSolveBtn.disabled = !unlocked;
+    missionSolveBtn.title = unlocked
+      ? 'จัดตั้งค่าตัวแปรตามเฉลยพร้อมคำอธิบายกลไก'
+      : 'ลองปรับตัวแปรอย่างน้อย 1 ครั้ง หรือกดดูคำใบ้ก่อน';
+  };
 
   initAuroraSidebar?.({
     sidebarId: 'controlSidebar',
@@ -239,7 +289,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     splitBtn?.classList.toggle('is-active', next);
     if (next && tipEl) tipEl.hidden = true;
     const chartsPanel = document.getElementById('panelCharts');
-    if (chartsPanel) chartsPanel.hidden = !next && state.activeMode !== 'charts';
+    if (chartsPanel) {
+      chartsPanel.hidden = !next && state.activeMode !== 'charts';
+      if (next) chartsPanel.scrollTop = 0;
+    }
   };
 
   const setBeamInsetExpanded = (active) => {
@@ -286,13 +339,14 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const measuredTop = topBarEl ? Math.ceil(topBarEl.getBoundingClientRect().height) + 18 : 64;
     const topSafe = isEmbed ? Math.max(48, measuredTop) : Math.max(isShort ? 50 : 64, measuredTop);
     const mechVisible = Boolean(mechBar && !mechBar.hidden && window.innerWidth >= 1100);
+    const is3Zone = window.innerWidth < 1024 && window.innerHeight > 540;
     const qWrapEl = document.getElementById('acQuickWrap');
-    const quickH = (qWrapEl && !qWrapEl.hidden && window.innerWidth < 1100)
+    const quickH = (!is3Zone && qWrapEl && !qWrapEl.hidden && window.innerWidth < 1100)
       ? Math.ceil(qWrapEl.getBoundingClientRect().height) + 8
       : 0;
     const bottomSafe = isShort
       ? 60 + quickH
-      : (window.innerWidth < 1100 ? (isEmbed ? 72 : 132) + quickH : (mechVisible ? (state.splitActive ? 148 : 134) : 108));
+      : (is3Zone ? 14 : (window.innerWidth < 1100 ? (isEmbed ? 72 : 132) + quickH : (mechVisible ? (state.splitActive ? 148 : 134) : 108)));
     cachedMetrics = {
       width,
       height,
@@ -308,6 +362,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   function isOrbitActive() {
     if (state.activeMode === 'mode1' && state.mode1SubView === '1A') return '1A';
+    if (state.activeMode === 'mode1' && state.mode1SubView === '1D') return '1D-3d';
     if (state.activeMode === 'mode2' && state.mode2SubView === '2A' && (state.windSubMode === 'coast' || state.windSubMode === 'valley')) return '2A-3d';
     if (state.activeMode === 'mode3' && state.mode3SubView === '3A') return '3A';
     if (state.activeMode === 'mode4') {
@@ -370,12 +425,89 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (bodyEl) bodyEl.textContent = summary.bodyTh;
   }
 
+  function syncShowAllParams(persist = false) {
+    const chk = document.getElementById('chkShowAllParams');
+    if (chk) chk.checked = showAllParams;
+    if (persist) {
+      try { localStorage.setItem(SHOW_ALL_PARAMS_KEY, showAllParams ? '1' : '0'); } catch { /* ignore */ }
+    }
+    document.querySelectorAll('.ac-advanced-details').forEach((det) => {
+      if (showAllParams) det.open = true;
+    });
+  }
+
+  function syncAdvancedIndicators() {
+    document.querySelectorAll('.ac-advanced-details[data-adv-subview]').forEach((det) => {
+      const sv = det.getAttribute('data-adv-subview');
+      const keys = ADVANCED_KEYS_BY_SUBVIEW[sv] || [];
+      let modified = 0;
+      for (const k of keys) {
+        if (k === 'customAlbedo') {
+          if (state.customAlbedo !== null && state.customAlbedo !== undefined) modified += 1;
+        } else if (state[k] !== DEFAULT_STATE[k]) {
+          modified += 1;
+        }
+      }
+      const badge = det.querySelector('.ac-adv-badge');
+      if (badge) {
+        if (modified > 0) {
+          badge.hidden = false;
+          badge.textContent = `ปรับแล้ว ${modified}`;
+        } else {
+          badge.hidden = true;
+          badge.textContent = '';
+        }
+      }
+    });
+  }
+
+  function autoExpandAdvancedForPatch(subview, patch) {
+    if (!subview || !patch) return;
+    const keys = ADVANCED_KEYS_BY_SUBVIEW[subview] || [];
+    if (!keys.some((k) => Object.prototype.hasOwnProperty.call(patch, k))) return;
+    const det = document.querySelector(`.ac-advanced-details[data-adv-subview="${subview}"]`);
+    if (det) det.open = true;
+  }
+
+  function applyAltitudeMode(mode) {
+    const prev = state.altitudeMode;
+    if (prev === 'surface' && state.frictionCoeff > 0) {
+      state.lastSurfaceFriction = state.frictionCoeff;
+    }
+    state.altitudeMode = mode;
+    if (mode === 'geostrophic') {
+      state.frictionCoeff = 0;
+      state.isobarCurvaturePct = 0;
+    } else if (mode === 'upper') {
+      state.frictionCoeff = 0;
+      if (state.isobarCurvaturePct === 0) {
+        state.isobarCurvaturePct = radiusKmToCurvaturePct(state.stormRadiusKm);
+      }
+    } else if (mode === 'surface') {
+      if (state.frictionCoeff === 0) state.frictionCoeff = state.lastSurfaceFriction || 0.35;
+      if (state.isobarCurvaturePct === 0) {
+        state.isobarCurvaturePct = radiusKmToCurvaturePct(state.stormRadiusKm);
+      }
+    }
+  }
+
+  function applyEnsoCoupling(driver, rawValue) {
+    const c = coupleBjerknesENSO({
+      oniIndex: driver === 'oni' ? rawValue : state.oniIndex,
+      tradeWindPct: driver === 'tradeWind' ? rawValue : state.tradeWindPct,
+      driver
+    });
+    state.oniIndex = c.oniIndex;
+    state.tradeWindPct = c.tradeWindPct;
+    return c;
+  }
+
   function renderMissionList() {
     const progTxt = document.getElementById('acMissionProgressText');
     const progFill = document.getElementById('acMissionProgressFill');
     const listEl = document.getElementById('acMissionList');
     const doneCount = completedMissions.size;
-    if (progTxt) progTxt.textContent = `ผ่านแล้ว ${doneCount}/${LAB_MISSIONS.length} ภารกิจ`;
+    if (progTxt) progTxt.textContent = `ภารกิจสำเร็จ ${doneCount}/${LAB_MISSIONS.length}`;
     if (progFill) {
       progFill.style.width = `${Math.round((doneCount / LAB_MISSIONS.length) * 100)}%`;
       progFill.setAttribute('aria-valuenow', String(doneCount));
@@ -410,13 +542,18 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const mission = LAB_MISSIONS.find((m) => m.id === missionId);
     if (!mission) return;
     activeMissionId = mission.id;
+    missionAttemptCount = 0;
+    missionHintViewed = false;
+    missionSolveRevealed = false;
     applyMissionPatch(mission.startPatch);
+    autoExpandAdvancedForPatch(mission.subView, mission.startPatch);
     if (mission.mode === 'mode1') state.mode1SubView = mission.subView;
     else if (mission.mode === 'mode2') state.mode2SubView = mission.subView;
     else if (mission.mode === 'mode3') state.mode3SubView = mission.subView;
     else if (mission.mode === 'mode4') state.mode4SubView = mission.subView;
     if (mission.mode !== 'mode1' || mission.subView !== '1A') state.beamInsetExpanded = false;
     if (missionHudHint) { missionHudHint.hidden = true; missionHudHint.textContent = mission.hintTh; }
+    if (missionHudExplain) { missionHudExplain.hidden = true; missionHudExplain.textContent = ''; }
     if (missionHudBody) missionHudBody.hidden = false;
     const tBtn = document.getElementById('acMissionHudToggleBtn');
     if (tBtn) { tBtn.textContent = 'ย่อ'; tBtn.setAttribute('aria-expanded', 'true'); }
@@ -425,6 +562,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     setMechBarOpen(false);
     syncControlsFromState();
     syncLayerCheckboxes();
+    syncMissionSolveButton(false);
     switchMode(mission.mode);
     if (!prefersReducedMotion()) setPlaying(true);
     if (window.innerWidth < 1100) document.getElementById('ggSidebarCloseBtn')?.click();
@@ -451,7 +589,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       titleEl.textContent = `${mission.number}. ${mission.titleTh}`;
       titleEl.title = `${mission.number}. ${mission.titleTh}`;
     }
-    if (badgeEl) badgeEl.textContent = isComplete ? 'ผ่านแล้ว!' : `${passedCount}/${totalCount}`;
+    if (badgeEl) badgeEl.textContent = isComplete ? 'สำเร็จครบทุกขั้นตอน!' : `ขั้นตอนย่อย ${passedCount}/${totalCount}`;
+    syncMissionSolveButton(isComplete);
+    if (missionSolveRevealed && missionHudExplain && mission.solveExplanationTh) {
+      missionHudExplain.hidden = false;
+      missionHudExplain.textContent = mission.solveExplanationTh;
+    }
     if (goalEl) goalEl.textContent = mission.goalTh;
     if (checksEl) {
       checksEl.innerHTML = criteria.map((c) => `
@@ -479,6 +622,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   function drawCurrent() {
     syncReadouts();
+    syncAdvancedIndicators();
     updateDynamicMechanismSummary();
     updateActiveMissionHud();
     if (state.activeMode === 'charts') {
@@ -646,17 +790,29 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const m = LAB_MISSIONS.find((x) => x.id === activeMissionId);
     if (m) missionHudHint.textContent = m.hintTh;
     missionHudHint.hidden = !missionHudHint.hidden;
+    if (!missionHudHint.hidden) {
+      missionHintViewed = true;
+      syncMissionSolveButton(false);
+    }
   });
   document.getElementById('acMissionSolveBtn')?.addEventListener('click', () => {
     if (!activeMissionId) return;
     const m = LAB_MISSIONS.find((x) => x.id === activeMissionId);
     if (!m) return;
+    const curEval = evaluateMission(activeMissionId, state);
+    if (!curEval?.isComplete && !canUnlockMissionSolve({ attempts: missionAttemptCount, hintViewed: missionHintViewed })) return;
+    missionSolveRevealed = true;
     applyMissionPatch(m.solvePatch);
+    autoExpandAdvancedForPatch(m.subView, m.solvePatch);
     if (m.mode === 'mode1') state.mode1SubView = m.subView;
     else if (m.mode === 'mode2') state.mode2SubView = m.subView;
     else if (m.mode === 'mode3') state.mode3SubView = m.subView;
     else if (m.mode === 'mode4') state.mode4SubView = m.subView;
     if (m.mode !== 'mode1' || m.subView !== '1A') state.beamInsetExpanded = false;
+    if (missionHudExplain && m.solveExplanationTh) {
+      missionHudExplain.textContent = m.solveExplanationTh;
+      missionHudExplain.hidden = false;
+    }
     syncControlsFromState();
     syncLayerCheckboxes();
     syncContextualControls();
@@ -700,8 +856,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const nextOpen = canShow && open;
     if (quickWrap) quickWrap.hidden = !nextOpen;
     if (quickToggleBtn) {
-      quickToggleBtn.setAttribute('aria-expanded', String(nextOpen));
-      quickToggleBtn.classList.toggle('is-active', nextOpen);
+      const isSheetMode = window.innerWidth < 1024 && window.innerHeight > 540;
+      const expanded = isSheetMode
+        ? Boolean(document.getElementById('controlSidebar')?.classList.contains('is-open'))
+        : nextOpen;
+      quickToggleBtn.setAttribute('aria-expanded', String(expanded));
+      quickToggleBtn.classList.toggle('is-active', expanded);
     }
     if (nextOpen && window.innerHeight <= 400 && missionHud && !missionHud.hidden && missionHudBody) {
       missionHudBody.hidden = true;
@@ -712,7 +872,32 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     invalidateLayoutCache();
   };
 
+  const openBottomSheetForParams = () => {
+    const sb = document.getElementById('controlSidebar');
+    if (!sb) return;
+    const isOpen = sb.classList.contains('is-open');
+    if (!isOpen) {
+      document.getElementById('ggSidebarToggleBtn')?.click();
+    }
+    const paramsTab = document.querySelector('.ac-sb-tab[data-sb-tab="params"]');
+    paramsTab?.click();
+    const activeSub = getActiveParamSubview(state);
+    const det = document.querySelector(`.ac-advanced-details[data-adv-subview="${activeSub}"]`);
+    if (det) det.open = true;
+    quickToggleBtn?.setAttribute('aria-expanded', 'true');
+  };
+
   quickToggleBtn?.addEventListener('click', () => {
+    if (window.innerWidth < 1024 && window.innerHeight > 540) {
+      const sb = document.getElementById('controlSidebar');
+      if (sb?.classList.contains('is-open')) {
+        document.getElementById('ggSidebarCloseBtn')?.click();
+        quickToggleBtn.setAttribute('aria-expanded', 'false');
+      } else {
+        openBottomSheetForParams();
+      }
+      return;
+    }
     const willOpen = Boolean(quickWrap?.hidden);
     quickUserClosed = !willOpen;
     if (willOpen && window.innerWidth < 1100) setMechBarOpen(false);
@@ -721,83 +906,220 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     drawCurrent();
   });
 
+  document.getElementById('acChartsSheetBtn')?.addEventListener('click', () => {
+    openBottomSheetForParams();
+  });
+
+  document.getElementById('ggSidebarCloseBtn')?.addEventListener('click', () => {
+    quickToggleBtn?.setAttribute('aria-expanded', 'false');
+  });
+
+  // Mobile bottom-sheet swipe-down-to-close gesture (header/handle + body when scrollTop <= 0)
+  (function initBottomSheetSwipeClose() {
+    const sb = document.getElementById('controlSidebar');
+    if (!sb) return;
+    const surface = sb.querySelector('.gg-aurora-surface');
+    const bodyEl = sb.querySelector('.gg-sidebar-body');
+    const mobileSheetMql = window.matchMedia?.('(max-width: 1023px) and (min-height: 541px)');
+    const isSheetMode = () => Boolean(mobileSheetMql ? mobileSheetMql.matches : (window.innerWidth < 1024 && window.innerHeight > 540));
+
+    let tracking = false;
+    let draggingSheet = false;
+    let startX = 0;
+    let startY = 0;
+    let startTs = 0;
+    let dragY = 0;
+    let activePtrId = null;
+
+    const resetDragVisual = () => {
+      sb.classList.remove('is-dragging-sheet');
+      sb.style.removeProperty('--sheet-drag-y');
+    };
+
+    const isInteractiveEl = (target) => (
+      target instanceof Element
+      && Boolean(target.closest('button, a, input, select, textarea, summary, label.ac-switch-row'))
+    );
+
+    const canStartHeaderDrag = (target, clientY) => {
+      if (!(target instanceof Element)) return false;
+      if (target.closest('button, a, input, select, textarea')) return false;
+      if (target.closest('.gg-sidebar-header')) return true;
+      if (surface) {
+        const sr = surface.getBoundingClientRect();
+        if (clientY >= sr.top && clientY <= sr.top + 28) return true;
+      }
+      return false;
+    };
+
+    const beginTracking = (target, clientX, clientY, allowBody) => {
+      if (!isSheetMode() || !sb.classList.contains('is-open')) return false;
+      if (canStartHeaderDrag(target, clientY)) {
+        tracking = true;
+      } else if (allowBody && bodyEl && bodyEl.contains(target) && bodyEl.scrollTop <= 0 && !isInteractiveEl(target)) {
+        tracking = true;
+      } else {
+        return false;
+      }
+      draggingSheet = false;
+      startX = clientX;
+      startY = clientY;
+      startTs = performance.now();
+      dragY = 0;
+      return true;
+    };
+
+    const updateDrag = (clientX, clientY, cancelScroll) => {
+      if (!tracking) return;
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      if (!draggingSheet) {
+        if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
+        if (dy > 6 && dy > Math.abs(dx) * 1.15) {
+          draggingSheet = true;
+          sb.classList.add('is-dragging-sheet');
+        } else {
+          tracking = false;
+          return;
+        }
+      }
+      dragY = Math.max(0, dy);
+      sb.style.setProperty('--sheet-drag-y', `${dragY.toFixed(1)}px`);
+      cancelScroll?.();
+    };
+
+    const finishDrag = () => {
+      if (!tracking) return;
+      const wasDragging = draggingSheet;
+      const elapsed = Math.max(16, performance.now() - startTs);
+      const vy = dragY / elapsed;
+      const sheetH = surface?.getBoundingClientRect().height || 360;
+      tracking = false;
+      draggingSheet = false;
+      activePtrId = null;
+
+      if (!wasDragging) {
+        resetDragVisual();
+        return;
+      }
+
+      const shouldClose = dragY >= Math.min(84, sheetH * 0.24) || (dragY >= 36 && vy >= 0.45);
+      resetDragVisual();
+      if (shouldClose && sb.classList.contains('is-open')) {
+        document.getElementById('ggSidebarCloseBtn')?.click();
+        quickToggleBtn?.setAttribute('aria-expanded', 'false');
+      }
+      dragY = 0;
+    };
+
+    sb.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0];
+      beginTracking(e.target, t.clientX, t.clientY, true);
+    }, { passive: true });
+
+    sb.addEventListener('touchmove', (e) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      updateDrag(t.clientX, t.clientY, () => {
+        if (e.cancelable) e.preventDefault();
+      });
+    }, { passive: false });
+
+    sb.addEventListener('touchend', finishDrag, { passive: true });
+    sb.addEventListener('touchcancel', () => {
+      tracking = false;
+      draggingSheet = false;
+      activePtrId = null;
+      dragY = 0;
+      resetDragVisual();
+    }, { passive: true });
+
+    sb.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch' || e.button !== 0) return;
+      if (beginTracking(e.target, e.clientX, e.clientY, false)) {
+        activePtrId = e.pointerId;
+        sb.setPointerCapture?.(e.pointerId);
+      }
+    });
+
+    sb.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || e.pointerId !== activePtrId) return;
+      updateDrag(e.clientX, e.clientY, null);
+    });
+
+    sb.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'touch' || e.pointerId !== activePtrId) return;
+      sb.releasePointerCapture?.(e.pointerId);
+      finishDrag();
+    });
+
+    sb.addEventListener('pointercancel', (e) => {
+      if (e.pointerType === 'touch' || e.pointerId !== activePtrId) return;
+      tracking = false;
+      draggingSheet = false;
+      activePtrId = null;
+      dragY = 0;
+      resetDragVisual();
+    });
+  }());
+
   function renderQuickBar() {
     if (!quickBar || window.innerWidth >= 1100 || state.activeMode === 'charts') return;
     const sub = getActiveParamSubview(state);
     const mName = MONTH_NAMES_TH[state.monthIndex % 12];
     const fmtLat = (v) => (v === 0 ? '0°' : `${Math.abs(v)}°${v > 0 ? 'N' : 'S'}`);
-    const btn = (cls, attrs, txt) => `<button type="button" class="ac-quick-btn${cls ? ' is-active' : ''}" aria-pressed="${cls ? 'true' : 'false'}" ${attrs}>${txt}</button>`;
+    const btn = (cls, attrs, txt) => `<button type="button" class="ac-quick-btn${cls ? ' is-active active' : ''}" aria-pressed="${cls ? 'true' : 'false'}" ${attrs}>${txt}</button>`;
     const slider = (id, label, min, max, step, val, readout) =>
       `<div class="ac-quick-slider"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><span class="ac-val" id="${id}Val">${readout}</span></div>`;
 
     let html = '';
     if (sub === '1A') {
       html = slider('qSlMonth', 'เดือน', 0, 11, 1, state.monthIndex, mName)
-        + slider('qSlTilt', 'แกนเอียง', 0, 30, 0.5, state.axialTiltDeg, `${state.axialTiltDeg.toFixed(1)}°`)
-        + slider('qSlProbeLat', 'ละติจูด', -90, 90, 1, state.probeLatDeg, fmtLat(state.probeLatDeg))
-        + `<div class="ac-quick-row">${btn(state.zoneOverlay === 'latitude', 'data-q-zone="latitude"', '3 เขต')}${btn(state.zoneOverlay === 'koppen', 'data-q-zone="koppen"', 'เคิปเปน')}</div>`;
+        + slider('qSlProbeLat', 'ละติจูด', -90, 90, 1, state.probeLatDeg, fmtLat(state.probeLatDeg));
     } else if (sub === '1B') {
       html = slider('qSlSol', 'มุมแสง', 5, 90, 1, state.solarAltDeg, `${state.solarAltDeg}°`)
-        + slider('qSlCloud', 'เมฆ', 0, 100, 1, state.cloudCoverPct, `${state.cloudCoverPct}%`)
-        + slider('qSlAero', 'ละอองลอย', 0, 100, 1, state.aerosolPct, `${state.aerosolPct}%`)
         + `<div class="ac-quick-row">${btn(state.surfaceId === 'snow', 'data-q-surf="snow"', 'หิมะ')}${btn(state.surfaceId === 'forest', 'data-q-surf="forest"', 'ป่าไม้')}${btn(state.surfaceId === 'desert', 'data-q-surf="desert"', 'ทราย')}${btn(state.surfaceId === 'asphalt', 'data-q-surf="asphalt"', 'เมือง')}${btn(state.surfaceId === 'ocean', 'data-q-surf="ocean"', 'ทะเล')}</div>`;
     } else if (sub === '1D') {
       html = slider('qSlMtn', 'ภูเขา', 0.5, 5, 0.1, state.mountainHeightKm, `${state.mountainHeightKm.toFixed(1)} km`)
-        + slider('qSlRh', 'RH', 30, 100, 1, state.baseRhPct, `${state.baseRhPct}%`)
-        + slider('qSlBaseTemp', 'อุณหภูมิฐาน', 10, 40, 1, state.baseTempC, `${state.baseTempC}°C`)
-        + slider('qSlWind1D', 'ลม', 2, 25, 1, state.windSpeedMs, `${state.windSpeedMs} m/s`);
+        + slider('qSlRh', 'RH', 30, 100, 1, state.baseRhPct, `${state.baseRhPct}%`);
     } else if (sub === '1C') {
       html = slider('qSlAlt', 'ความสูง', 0, 120, 1, state.probeAltKm, `${state.probeAltKm} km`)
         + slider('qSlOzone', 'โอโซน', 0, 150, 5, state.ozonePct, `${state.ozonePct}%`);
     } else if (sub === '2A') {
-      html = `<div class="ac-quick-row">${btn(state.windSubMode === 'cities', 'data-q-wind="cities"', '2 เมือง')}${btn(state.windSubMode === 'coast', 'data-q-wind="coast"', 'ชายหาด')}${btn(state.windSubMode === 'monsoon', 'data-q-wind="monsoon"', 'มรสุม')}</div>`;
+      html = `<div class="ac-quick-row">${btn(state.windSubMode === 'cities', 'data-q-wind="cities"', '2 เมือง')}${btn(state.windSubMode === 'coast', 'data-q-wind="coast"', 'ชายหาด')}${btn(state.windSubMode === 'valley', 'data-q-wind="valley"', 'หุบเขา')}${btn(state.windSubMode === 'monsoon', 'data-q-wind="monsoon"', 'มรสุม')}</div>`;
       if (state.windSubMode === 'coast') {
-        const isDay = state.coastHour >= 8.5 && state.coastHour <= 19.5;
-        html += slider('qSlCoastHr', 'เวลา', 0, 24, 0.5, state.coastHour, formatHour(state.coastHour))
-          + `<div class="ac-quick-row">${btn(isDay, 'data-q-tod="day"', 'กลางวัน')}${btn(!isDay, 'data-q-tod="night"', 'กลางคืน')}</div>`;
+        html += slider('qSlCoastHr', 'เวลา', 0, 24, 0.5, state.coastHour, formatHour(state.coastHour));
+      } else if (state.windSubMode === 'valley') {
+        html += slider('qSlValleyHr', 'เวลา', 0, 24, 0.5, state.valleyHour, formatHour(state.valleyHour));
       } else if (state.windSubMode === 'monsoon') {
-        const isSum = state.monsoonDeltaC >= 0;
-        html += slider('qSlMonDt', 'ΔT บก−ทะเล', -20, 14, 1, state.monsoonDeltaC, `${state.monsoonDeltaC >= 0 ? '+' : ''}${state.monsoonDeltaC}°C`)
-          + `<div class="ac-quick-row">${btn(isSum, 'data-q-mon="summer"', 'มรสุม SW')}${btn(!isSum, 'data-q-mon="winter"', 'มรสุม NE')}</div>`;
+        html += slider('qSlMonDt', 'ΔT บก−ทะเล', -20, 14, 1, state.monsoonDeltaC, `${state.monsoonDeltaC >= 0 ? '+' : ''}${state.monsoonDeltaC}°C`);
       } else {
-        html += slider('qSlTempL', 'เมือง A', 10, 42, 1, state.tempLeftC, `${state.tempLeftC}°C`)
-          + slider('qSlTempR', 'เมือง B', 10, 42, 1, state.tempRightC, `${state.tempRightC}°C`);
+        html += slider('qSlTempR', 'เมือง B', 10, 42, 1, state.tempRightC, `${state.tempRightC}°C`);
       }
     } else if (sub === '2B') {
       html = `<div class="ac-quick-row">${btn(state.pressureCenterType === 'L', 'data-q-ctr="L"', 'หย่อม L')}${btn(state.pressureCenterType === 'H', 'data-q-ctr="H"', 'บริเวณ H')}${btn(state.altitudeMode === 'surface', 'data-q-altm="surface"', 'ผิวพื้น')}${btn(state.altitudeMode === 'upper', 'data-q-altm="upper"', 'ลมบน')}${btn(state.altitudeMode === 'geostrophic', 'data-q-altm="geostrophic"', 'PGF = CF')}</div>`
-        + `<div class="ac-quick-row">${btn(state.windHemiView === 'nh', 'data-q-hemi="nh"', 'ซีกเหนือ')}${btn(state.windHemiView === 'sh', 'data-q-hemi="sh"', 'ซีกใต้')}${btn(state.windHemiView === 'dual', 'data-q-hemi="dual"', 'เทียบ 2 ซีก')}</div>`
         + slider('qSlWindLat', 'ละติจูด', -60, 60, 1, state.latDeg, state.windHemiView === 'dual' ? `±${Math.max(10, Math.abs(state.latDeg || 20))}°` : fmtLat(state.latDeg));
-      if (state.altitudeMode === 'geostrophic') {
-        html += slider('qSlCurve', 'ความโค้ง', 0, 100, 5, state.isobarCurvaturePct, `${state.isobarCurvaturePct}%`);
-      } else if (state.altitudeMode === 'upper') {
-        html += slider('qSlRad', 'รัศมี r', 200, 2000, 50, state.stormRadiusKm, `${state.stormRadiusKm} km`);
-      } else {
-        html += slider('qSlFric', 'เสียดทาน', 0, 0.8, 0.05, state.frictionCoeff, state.frictionCoeff.toFixed(2));
-      }
     } else if (sub === '3A') {
-      const bothOn = state.layers.showSurfaceWinds3D !== false && state.layers.showUpperWinds3D !== false;
-      html = slider('qSlOmega', 'อัตราหมุน', 0, 3.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
-        + `<div class="ac-quick-row">${btn(state.omegaScale <= 0.08, 'data-q-omega="0"', 'ไม่หมุน 0× (1 เซลล์)')}${btn(Math.abs(state.omegaScale - 1) < 0.15, 'data-q-omega="1"', 'โลกจริง 1× (3 เซลล์)')}${btn(state.omegaScale >= 2.8, 'data-q-omega="3"', 'หมุนเร็ว 3×')}</div>`
-        + `<div class="ac-quick-row">${btn(state.layers.showSurfaceWinds3D !== false, 'data-q-l3="showSurfaceWinds3D"', 'ลมชั้นล่าง')}${btn(state.layers.showUpperWinds3D !== false, 'data-q-l3="showUpperWinds3D"', 'ลมชั้นบน')}${btn(bothOn, 'data-q-w3d="both"', 'ทั้งสองชั้น')}</div>`
-        + `<div class="ac-quick-row">${btn(state.layers.showAtmShell3D, 'data-q-l3="showAtmShell3D"', 'เปลือก 3D')}${btn(state.omegaScale > 0.08 && state.spinGlobe3D !== false, `data-q-spin="1"${state.omegaScale <= 0.08 ? ' disabled style="opacity:0.48"' : ''}`, 'หมุนโลก')}</div>`;
+      html = slider('qSlOmega', 'อัตราหมุน Ω', 0, 3.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
+        + slider('qSlMonth3', 'เดือน (ITCZ)', 0, 11, 1, state.monthIndex, mName)
+        + `<div class="ac-quick-row">${btn(state.omegaScale <= 0.05, 'data-q-omega="0"', '0×')}${btn(Math.abs(state.omegaScale - 1) < 0.05, 'data-q-omega="1"', '1×')}${btn(Math.abs(state.omegaScale - 3) < 0.05, 'data-q-omega="3"', '3×')}${btn(state.layers.showSurfaceWinds3D !== false && state.layers.showUpperWinds3D === false, 'data-q-w3d="lower"', 'ล่าง')}${btn(state.layers.showSurfaceWinds3D === false && state.layers.showUpperWinds3D !== false, 'data-q-w3d="upper"', 'บน')}${btn(state.layers.showSurfaceWinds3D !== false && state.layers.showUpperWinds3D !== false, 'data-q-w3d="both"', '2 ชั้น')}</div>`;
     } else if (sub === '3B') {
       html = slider('qSlMonth3B', 'เดือน', 0, 11, 1, state.monthIndex, mName)
-        + slider('qSlMonStr', 'กำลังลม', 0.3, 1.6, 0.1, state.monsoonStrength, `${Math.round(state.monsoonStrength * 100)}%`)
         + `<div class="ac-quick-row">${btn(state.monthIndex === 0, 'data-q-m="0"', 'ม.ค. NE')}${btn(state.monthIndex === 6, 'data-q-m="6"', 'ก.ค. ทิ้งช่วง')}${btn(state.monthIndex === 8, 'data-q-m="8"', 'ก.ย. SW')}</div>`;
     } else if (sub === '4A') {
-      html = `<div class="ac-quick-row">${btn(state.mode4AProjection !== 'map2d', 'data-q-m4p="globe3d"', 'ลูกโลก 3D')}${btn(state.mode4AProjection === 'map2d', 'data-q-m4p="map2d"', 'แผนที่ 2D')}${btn(state.spinOceanGlobe !== false, 'data-q-ospin="1"', 'หมุนโลก')}</div>`
-        + slider('qSlGyreW', 'ลมโลก', 0, 180, 5, state.gyreWindPct, `${state.gyreWindPct}%`)
-        + slider('qSlGyreOm', 'อัตราหมุน', 0, 1.5, 0.1, state.gyreOmegaScale, `${state.gyreOmegaScale.toFixed(1)}×`);
+      html = `<div class="ac-quick-row">${btn(state.mode4AProjection !== 'map2d', 'data-q-m4p="globe3d"', 'ลูกโลก 3D')}${btn(state.mode4AProjection === 'map2d', 'data-q-m4p="map2d"', 'แผนที่ 2D')}</div>`
+        + slider('qSlGyreW', 'ลมโลก', 0, 180, 5, state.gyreWindPct, `${state.gyreWindPct}%`);
     } else if (sub === '4C') {
-      html = slider('qSlEkLat', 'ละติจูด', -45, 45, 5, state.ekmanLatDeg, fmtLat(state.ekmanLatDeg))
-        + slider('qSlEkDir', 'ทิศลม', 0, 360, 15, state.ekmanWindDirDeg, `${state.ekmanWindDirDeg}°`)
-        + slider('qSlEkSpd', 'ความเร็วลม', 2, 20, 1, state.ekmanWindSpeedMs, `${state.ekmanWindSpeedMs} m/s`)
-        + `<div class="ac-quick-row">${btn(state.ekmanWindDirDeg === 0, 'data-q-ekdir="0"', 'พัดขึ้นเหนือ')}${btn(state.ekmanWindDirDeg === 180, 'data-q-ekdir="180"', 'พัดลงใต้')}</div>`;
+      html = `<div class="ac-quick-row">${btn(Number(state.ekmanWindDirDeg) === 0, 'data-q-ekdir="0"', 'ลมใต้ (ขึ้นเหนือ)')}${btn(Number(state.ekmanWindDirDeg) === 180, 'data-q-ekdir="180"', 'ลมเหนือ (ลงใต้)')}</div>`
+        + slider('qSlEkLat', 'ละติจูด', -45, 45, 5, state.ekmanLatDeg, fmtLat(state.ekmanLatDeg));
     } else if (sub === '4B') {
       const trPct = oniToTradeWindPct(state.oniIndex);
       html = slider('qSlTrade', 'ลมค้า', 15, 185, 1, trPct, `${trPct}%`)
-        + slider('qSlOni', 'ONI', -2.5, 2.5, 0.1, state.oniIndex, `${state.oniIndex >= 0 ? '+' : ''}${state.oniIndex.toFixed(1)} °C`)
-        + `<div class="ac-quick-row">${btn(state.oniIndex <= -0.5, 'data-q-oni="-1.8"', 'ลานีญา')}${btn(Math.abs(state.oniIndex) < 0.5, 'data-q-oni="0"', 'ปกติ')}${btn(state.oniIndex >= 0.5, 'data-q-oni="2.0"', 'เอลนีโญ')}</div>`;
+        + slider('qSlOni', 'ONI', -2.5, 2.5, 0.1, state.oniIndex, `${state.oniIndex >= 0 ? '+' : ''}${state.oniIndex.toFixed(1)} °C`);
+    } else if (sub === '4D') {
+      html = slider('qSlMelt', 'กรีนแลนด์', 0, 0.45, 0.01, state.greenlandMeltSv, `${Number(state.greenlandMeltSv).toFixed(2)} Sv`)
+        + slider('qSlThcT', 'อุณหภูมิ', -1, 12, 0.5, state.thcTempC, `${Number(state.thcTempC).toFixed(1)}°C`);
     }
 
     quickBar.innerHTML = html;
@@ -805,6 +1127,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const bindQSlider = (id, key, fmt, onExtra) => {
       quickBar.querySelector(`#${id}`)?.addEventListener('input', (e) => {
         dismissTip();
+        recordMissionAttempt();
         const v = Number(e.target.value);
         state[key] = v;
         onExtra?.(v);
@@ -815,10 +1138,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         drawCurrent();
       });
     };
-    bindQSlider('qSlMonth', 'monthIndex', (v) => MONTH_NAMES_TH[v % 12]);
+    bindQSlider('qSlMonth', 'monthIndex', (v) => MONTH_NAMES_TH[v % 12], (v) => syncMonthSliders(v));
+    bindQSlider('qSlMonth3', 'monthIndex', (v) => MONTH_NAMES_TH[v % 12], (v) => syncMonthSliders(v));
     bindQSlider('qSlTilt', 'axialTiltDeg', (v) => `${v.toFixed(1)}°`);
     bindQSlider('qSlProbeLat', 'probeLatDeg', fmtLat);
-    bindQSlider('qSlMonth3B', 'monthIndex', (v) => MONTH_NAMES_TH[v % 12]);
+    bindQSlider('qSlMonth3B', 'monthIndex', (v) => MONTH_NAMES_TH[v % 12], (v) => syncMonthSliders(v));
     bindQSlider('qSlMonStr', 'monsoonStrength', (v) => `${Math.round(v * 100)}%`);
     bindQSlider('qSlSol', 'solarAltDeg', (v) => `${v}°`);
     bindQSlider('qSlCloud', 'cloudCoverPct', (v) => `${v}%`);
@@ -830,12 +1154,15 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     bindQSlider('qSlAlt', 'probeAltKm', (v) => `${v} km`);
     bindQSlider('qSlOzone', 'ozonePct', (v) => `${v}%`);
     bindQSlider('qSlCoastHr', 'coastHour', formatHour, (v) => { state.coastTimeOfDay = (v >= 8.5 && v <= 19.5) ? 'day' : 'night'; });
+    bindQSlider('qSlValleyHr', 'valleyHour', formatHour, (v) => { state.valleyTimeOfDay = (v >= 7.5 && v <= 17.5) ? 'day' : 'night'; });
     bindQSlider('qSlMonDt', 'monsoonDeltaC', (v) => `${v >= 0 ? '+' : ''}${v}°C`, (v) => { state.monsoonSeason = v >= 0 ? 'summer' : 'winter'; });
     bindQSlider('qSlTempL', 'tempLeftC', (v) => `${v}°C`);
     bindQSlider('qSlTempR', 'tempRightC', (v) => `${v}°C`);
     bindQSlider('qSlCurve', 'isobarCurvaturePct', (v) => `${v}%`);
     bindQSlider('qSlRad', 'stormRadiusKm', (v) => `${v} km`);
     bindQSlider('qSlFric', 'frictionCoeff', (v) => v.toFixed(2));
+    bindQSlider('qSlMelt', 'greenlandMeltSv', (v) => `${v.toFixed(2)} Sv`);
+    bindQSlider('qSlThcT', 'thcTempC', (v) => `${v.toFixed(1)}°C`);
     bindQSlider('qSlOmega', 'omegaScale', (v) => `${v.toFixed(1)}×`, (v) => { state.rotatingEarth = v > 0.08; });
     bindQSlider('qSlWindLat', 'latDeg', (v) => (state.windHemiView === 'dual' ? `±${Math.max(10, Math.abs(v || 20))}°` : fmtLat(v)), (v) => {
       if (state.windHemiView !== 'dual') {
@@ -854,28 +1181,27 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     bindQSlider('qSlGyreOm', 'gyreOmegaScale', (v) => `${v.toFixed(1)}×`);
     quickBar.querySelector('#qSlTrade')?.addEventListener('input', (e) => {
       dismissTip();
-      const pct = Number(e.target.value);
-      state.oniIndex = tradeWindPctToOni(pct);
+      recordMissionAttempt();
+      const c = applyEnsoCoupling('tradeWind', Number(e.target.value));
       const valEl = quickBar.querySelector('#qSlTradeVal');
-      if (valEl) valEl.textContent = `${pct}%`;
+      if (valEl) valEl.textContent = `${c.tradeWindPct}%`;
       const oniEl = quickBar.querySelector('#qSlOni');
       const oniVal = quickBar.querySelector('#qSlOniVal');
-      if (oniEl) oniEl.value = String(state.oniIndex);
-      if (oniVal) oniVal.textContent = `${state.oniIndex >= 0 ? '+' : ''}${state.oniIndex.toFixed(1)} °C`;
+      if (oniEl) oniEl.value = String(c.oniIndex);
+      if (oniVal) oniVal.textContent = `${c.oniIndex >= 0 ? '+' : ''}${c.oniIndex.toFixed(1)} °C`;
       syncControlsFromState({ skipQuickRebuild: true });
       drawCurrent();
     });
     bindQSlider('qSlOni', 'oniIndex', (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} °C`, (v) => {
-      const pct = oniToTradeWindPct(v);
+      recordMissionAttempt();
+      const c = applyEnsoCoupling('oni', v);
       const tEl = quickBar.querySelector('#qSlTrade');
       const tVal = quickBar.querySelector('#qSlTradeVal');
-      if (tEl) tEl.value = String(pct);
-      if (tVal) tVal.textContent = `${pct}%`;
+      if (tEl) tEl.value = String(c.tradeWindPct);
+      if (tVal) tVal.textContent = `${c.tradeWindPct}%`;
       quickBar.querySelectorAll('[data-q-oni]').forEach((b) => {
         const target = Number(b.getAttribute('data-q-oni'));
-        const active = (target < 0 && v <= -0.5) || (target > 0 && v >= 0.5) || (target === 0 && Math.abs(v) < 0.5);
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-pressed', String(active));
+        setBtnActive(b, Math.abs(c.oniIndex - target) < 0.08);
       });
     });
 
@@ -906,8 +1232,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       state.monsoonSeason = m;
       state.monsoonDeltaC = m === 'winter' ? -18 : 7;
     });
-    onQClick('[data-q-ctr]', (el) => { state.pressureCenterType = el.getAttribute('data-q-ctr'); });
-    onQClick('[data-q-altm]', (el) => { state.altitudeMode = el.getAttribute('data-q-altm'); });
+    onQClick('[data-q-ctr]', (el) => { recordMissionAttempt(); state.pressureCenterType = el.getAttribute('data-q-ctr'); });
+    onQClick('[data-q-altm]', (el) => { recordMissionAttempt(); applyAltitudeMode(el.getAttribute('data-q-altm')); });
     onQClick('[data-q-hemi]', (el) => {
       const hv = el.getAttribute('data-q-hemi');
       state.windHemiView = hv;
@@ -917,12 +1243,15 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       else if (Math.abs(state.latDeg) < 10) state.latDeg = 20;
     });
     onQClick('[data-q-l3]', (el) => {
+      recordMissionAttempt();
       const k = el.getAttribute('data-q-l3');
       state.layers[k] = !state.layers[k];
     });
-    onQClick('[data-q-w3d]', () => {
-      state.layers.showSurfaceWinds3D = true;
-      state.layers.showUpperWinds3D = true;
+    onQClick('[data-q-w3d]', (el) => {
+      recordMissionAttempt();
+      const m = el.getAttribute('data-q-w3d');
+      state.layers.showSurfaceWinds3D = m !== 'upper';
+      state.layers.showUpperWinds3D = m !== 'lower';
     });
     onQClick('[data-q-spin]', () => { state.spinGlobe3D = !(state.spinGlobe3D !== false); });
     onQClick('[data-q-omega]', (el) => {
@@ -958,6 +1287,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['qSlAlt', state.probeAltKm, `${state.probeAltKm} km`],
       ['qSlOzone', state.ozonePct, `${state.ozonePct}%`],
       ['qSlCoastHr', state.coastHour, formatHour(state.coastHour)],
+      ['qSlValleyHr', state.valleyHour, formatHour(state.valleyHour)],
       ['qSlMonDt', state.monsoonDeltaC, `${state.monsoonDeltaC >= 0 ? '+' : ''}${state.monsoonDeltaC}°C`],
       ['qSlTempL', state.tempLeftC, `${state.tempLeftC}°C`],
       ['qSlTempR', state.tempRightC, `${state.tempRightC}°C`],
@@ -966,6 +1296,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['qSlRad', state.stormRadiusKm, `${state.stormRadiusKm} km`],
       ['qSlFric', state.frictionCoeff, state.frictionCoeff.toFixed(2)],
       ['qSlOmega', state.omegaScale, `${state.omegaScale.toFixed(1)}×`],
+      ['qSlMonth3', state.monthIndex, mName],
       ['qSlMonth3B', state.monthIndex, mName],
       ['qSlMonStr', state.monsoonStrength, `${Math.round(state.monsoonStrength * 100)}%`],
       ['qSlEkLat', state.ekmanLatDeg, fmtLat(state.ekmanLatDeg)],
@@ -974,7 +1305,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['qSlGyreW', state.gyreWindPct, `${state.gyreWindPct}%`],
       ['qSlGyreOm', state.gyreOmegaScale, `${state.gyreOmegaScale.toFixed(1)}×`],
       ['qSlTrade', trPct, `${trPct}%`],
-      ['qSlOni', state.oniIndex, `${state.oniIndex >= 0 ? '+' : ''}${state.oniIndex.toFixed(1)} °C`]
+      ['qSlOni', state.oniIndex, `${state.oniIndex >= 0 ? '+' : ''}${state.oniIndex.toFixed(1)} °C`],
+      ['qSlMelt', state.greenlandMeltSv, `${Number(state.greenlandMeltSv).toFixed(2)} Sv`],
+      ['qSlThcT', state.thcTempC, `${Number(state.thcTempC).toFixed(1)}°C`]
     ];
     for (const [id, val, readout] of entries) {
       const inp = quickBar.querySelector(`#${id}`);
@@ -1001,7 +1334,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
     const is2B = state.activeMode === 'mode2' && state.mode2SubView === '2B';
     const is3A = state.activeMode === 'mode3' && state.mode3SubView === '3A';
-    const isGeoStraight = state.altitudeMode === 'geostrophic' && state.isobarCurvaturePct < 50;
+    const isGeo = state.altitudeMode === 'geostrophic';
+    const isGeoStraight = isGeo || state.isobarCurvaturePct === 0;
     const showCrossToggle = is2B && state.windHemiView !== 'dual' && !isGeoStraight;
 
     document.querySelectorAll('[data-layer-mode="2B"]').forEach((row) => { row.hidden = !is2B; });
@@ -1010,24 +1344,30 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
     const rField = document.getElementById('acStormRadiusField');
     const cField = document.getElementById('acIsobarCurveField');
-    const showRadius = state.altitudeMode !== 'geostrophic' || (state.isobarCurvaturePct >= 50 && Math.abs(state.latDeg) >= 2);
+    const cEl = document.getElementById('slIsobarCurve');
+    const geoNote = document.getElementById('acGeoLockNote');
+    const showRadius = !isGeo && state.isobarCurvaturePct > 0;
     if (rField) rField.hidden = !showRadius;
-    if (cField) cField.hidden = state.altitudeMode !== 'geostrophic';
+    if (cField) cField.hidden = false;
+    if (cEl) {
+      cEl.disabled = isGeo;
+      if (cEl.parentElement) cEl.parentElement.style.opacity = isGeo ? '0.52' : '1';
+    }
+    if (geoNote) {
+      geoNote.hidden = !isGeo;
+      if (isGeo) {
+        geoNote.textContent = 'ล็อกอัตโนมัติในโหมด PGF = CF: ระดับบนไร้แรงเสียดทานผิวพื้น (kf = 0) และเส้นไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞) จึงไม่มีแรงสู่ศูนย์กลาง (Fc = v²/r = 0)';
+      }
+    }
 
     const fricEl = document.getElementById('slFriction');
-    const noFric = state.altitudeMode === 'upper' || state.altitudeMode === 'geostrophic';
+    const noFric = state.altitudeMode === 'upper' || isGeo;
     if (fricEl) {
       fricEl.disabled = noFric;
       if (fricEl.parentElement) fricEl.parentElement.style.opacity = noFric ? '0.52' : '1';
     }
-    const chkSpin = document.getElementById('chkSpinGlobe3D');
-    if (chkSpin) {
-      const noSpin = state.omegaScale <= 0.08;
-      chkSpin.disabled = noSpin;
-      if (chkSpin.parentElement) chkSpin.parentElement.style.opacity = noSpin ? '0.52' : '1';
-    }
     document.querySelectorAll('[data-monsoon-month]').forEach((b) => {
-      b.classList.toggle('is-active', Number(b.getAttribute('data-monsoon-month')) === state.monthIndex);
+      setBtnActive(b, Number(b.getAttribute('data-monsoon-month')) === state.monthIndex);
     });
   }
 
@@ -1083,6 +1423,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       setQuickBarOpen(false);
       stopLoop();
       updateDynamicMechanismSummary();
+      if (chartsPanel) chartsPanel.scrollTop = 0;
       requestAnimationFrame(() => renderLiveCharts(state, isDarkMode()));
     } else {
       renderSubViewBar();
@@ -1131,9 +1472,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     });
     if (quickBar) {
       quickBar.querySelectorAll('[data-q-w3d]').forEach((b) => {
-        const active = mode === 'both';
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-pressed', String(active));
+        const active = b.getAttribute('data-q-w3d') === mode;
+        setBtnActive(b, active);
       });
     }
   };
@@ -1256,6 +1596,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (sc.mode !== 'mode1' || sc.subView !== '1A') state.beamInsetExpanded = false;
         activeMissionId = null;
         if (missionHud) missionHud.hidden = true;
+        autoExpandAdvancedForPatch(sc.subView, sc.statePatch);
         renderMissionList();
         syncControlsFromState();
         syncLayerCheckboxes();
@@ -1281,6 +1622,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   };
   const bindRange = (id, key, onChange) => {
     document.getElementById(id)?.addEventListener('input', (e) => {
+      recordMissionAttempt();
       state[key] = Number(e.target.value);
       onChange?.(state[key]);
       syncControlsFromState({ skipQuickRebuild: true });
@@ -1322,15 +1664,28 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   });
   bindRange('slPGrad', 'pressureGradHpa');
   bindRange('slChPGrad', 'pressureGradHpa');
-  bindRange('slStormRadius', 'stormRadiusKm');
-  bindRange('slIsobarCurve', 'isobarCurvaturePct', () => syncContextualControls());
-  bindRange('slFriction', 'frictionCoeff');
+  bindRange('slStormRadius', 'stormRadiusKm', (v) => {
+    if (state.altitudeMode !== 'geostrophic') {
+      state.isobarCurvaturePct = radiusKmToCurvaturePct(v);
+    }
+    syncContextualControls();
+  });
+  bindRange('slIsobarCurve', 'isobarCurvaturePct', (v) => {
+    if (v === 0) {
+      state.stormRadiusKm = 2000;
+    } else {
+      state.stormRadiusKm = curvaturePctToRadiusKm(v);
+    }
+    syncContextualControls();
+  });
+  bindRange('slFriction', 'frictionCoeff', (v) => {
+    if (state.altitudeMode === 'surface' && v > 0) state.lastSurfaceFriction = v;
+  });
   const syncOmegaPresetActive = () => {
     document.querySelectorAll('[data-omega-preset]').forEach((b) => {
       const v = Number(b.getAttribute('data-omega-preset'));
-      const on = v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15);
-      b.classList.toggle('is-active', on);
-      b.setAttribute('aria-pressed', String(on));
+      const on = Math.abs(state.omegaScale - v) < 0.05;
+      setBtnActive(b, on);
     });
   };
   bindRange('slOmegaScale', 'omegaScale', (v) => {
@@ -1341,6 +1696,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   document.querySelectorAll('[data-omega-preset]').forEach((b) => {
     b.addEventListener('click', () => {
       dismissTip();
+      recordMissionAttempt();
       const val = Number(b.getAttribute('data-omega-preset'));
       state.omegaScale = val;
       state.rotatingEarth = val > 0.08;
@@ -1357,49 +1713,55 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   bindRange('slEkmanWindDir', 'ekmanWindDirDeg');
   bindRange('slEkmanWindSpeed', 'ekmanWindSpeedMs');
   document.getElementById('slTradeWind')?.addEventListener('input', (e) => {
-    state.oniIndex = tradeWindPctToOni(Number(e.target.value));
+    recordMissionAttempt();
+    applyEnsoCoupling('tradeWind', Number(e.target.value));
     syncControlsFromState({ skipQuickRebuild: true });
     drawCurrent();
   });
-  const matchesOniPhase = (target, oni) => (target < 0 && oni <= -0.5) || (target > 0 && oni >= 0.5) || (target === 0 && Math.abs(oni) < 0.5);
+  const matchesOniPreset = (target, oni) => Math.abs(oni - target) < 0.08;
   const syncOniPresetActive = () => {
     document.querySelectorAll('[data-oni-preset]').forEach((b) => {
       const val = Number(b.getAttribute('data-oni-preset'));
-      const active = matchesOniPhase(val, state.oniIndex);
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-pressed', String(active));
+      setBtnActive(b, matchesOniPreset(val, state.oniIndex));
     });
   };
   const syncQuickBarStates = () => {
     if (!quickBar || quickWrap?.hidden) return;
     const isDay = state.coastHour >= 8.5 && state.coastHour <= 19.5;
     const isSum = state.monsoonDeltaC >= 0;
-    const setActive = (el, active) => {
-      el.classList.toggle('is-active', Boolean(active));
-      el.setAttribute('aria-pressed', String(Boolean(active)));
-    };
-    quickBar.querySelectorAll('[data-q-tod]').forEach((b) => setActive(b, b.getAttribute('data-q-tod') === (isDay ? 'day' : 'night')));
-    quickBar.querySelectorAll('[data-q-mon]').forEach((b) => setActive(b, b.getAttribute('data-q-mon') === (isSum ? 'summer' : 'winter')));
-    quickBar.querySelectorAll('[data-q-oni]').forEach((b) => setActive(b, matchesOniPhase(Number(b.getAttribute('data-q-oni')), state.oniIndex)));
+    quickBar.querySelectorAll('[data-q-tod]').forEach((b) => setBtnActive(b, b.getAttribute('data-q-tod') === (isDay ? 'day' : 'night')));
+    quickBar.querySelectorAll('[data-q-mon]').forEach((b) => setBtnActive(b, b.getAttribute('data-q-mon') === (isSum ? 'summer' : 'winter')));
+    quickBar.querySelectorAll('[data-q-oni]').forEach((b) => setBtnActive(b, matchesOniPreset(Number(b.getAttribute('data-q-oni')), state.oniIndex)));
     quickBar.querySelectorAll('[data-q-omega]').forEach((b) => {
       const v = Number(b.getAttribute('data-q-omega'));
-      setActive(b, v === 0 ? state.omegaScale <= 0.08 : (v === 3 ? state.omegaScale >= 2.8 : Math.abs(state.omegaScale - v) < 0.15));
+      setBtnActive(b, Math.abs(state.omegaScale - v) < 0.05);
     });
     quickBar.querySelectorAll('[data-q-spin]').forEach((b) => {
       const off = state.omegaScale <= 0.08;
       b.disabled = off;
       b.style.opacity = off ? '0.48' : '1';
-      setActive(b, !off && state.spinGlobe3D !== false);
+      setBtnActive(b, !off && state.spinGlobe3D !== false);
     });
-    quickBar.querySelectorAll('[data-q-ospin]').forEach((b) => setActive(b, state.spinOceanGlobe !== false));
-    quickBar.querySelectorAll('[data-q-m4p]').forEach((b) => setActive(b, b.getAttribute('data-q-m4p') === (state.mode4AProjection || 'globe3d')));
-    quickBar.querySelectorAll('[data-q-ekdir]').forEach((b) => setActive(b, Number(b.getAttribute('data-q-ekdir')) === Number(state.ekmanWindDirDeg)));
+    quickBar.querySelectorAll('[data-q-ospin]').forEach((b) => setBtnActive(b, state.spinOceanGlobe !== false));
+    quickBar.querySelectorAll('[data-q-m4p]').forEach((b) => setBtnActive(b, b.getAttribute('data-q-m4p') === (state.mode4AProjection || 'globe3d')));
+    quickBar.querySelectorAll('[data-q-ekdir]').forEach((b) => setBtnActive(b, Number(b.getAttribute('data-q-ekdir')) === Number(state.ekmanWindDirDeg)));
     syncWind3DPresetButtons();
   };
-  bindRange('slOni', 'oniIndex', syncOniPresetActive);
-  bindRange('slChOni', 'oniIndex', syncOniPresetActive);
+  document.getElementById('slOni')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
+    applyEnsoCoupling('oni', Number(e.target.value));
+    syncControlsFromState({ skipQuickRebuild: true });
+    drawCurrent();
+  });
+  document.getElementById('slChOni')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
+    applyEnsoCoupling('oni', Number(e.target.value));
+    syncControlsFromState({ skipQuickRebuild: true });
+    drawCurrent();
+  });
 
   document.getElementById('selSurface')?.addEventListener('change', (e) => {
+    recordMissionAttempt();
     state.surfaceId = e.target.value;
     state.customAlbedo = null;
     const cat = SURFACE_ALBEDO_CATALOG.find((s) => s.id === state.surfaceId);
@@ -1408,47 +1770,46 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     renderQuickBar();
     drawCurrent();
   });
-  document.getElementById('chkRotatingEarth')?.addEventListener('change', (e) => {
-    state.rotatingEarth = e.target.checked;
-    state.omegaScale = e.target.checked ? (state.omegaScale <= 0.08 ? 1.0 : state.omegaScale) : 0;
-    syncControlsFromState();
-    syncContextualControls();
-    renderQuickBar();
-    drawCurrent();
-  });
   document.getElementById('chkSpinGlobe3D')?.addEventListener('change', (e) => {
+    recordMissionAttempt();
     state.spinGlobe3D = e.target.checked;
     renderQuickBar();
     drawCurrent();
   });
   document.getElementById('chkSpinOceanGlobe')?.addEventListener('change', (e) => {
+    recordMissionAttempt();
     state.spinOceanGlobe = e.target.checked;
     renderQuickBar();
     drawCurrent();
   });
   document.getElementById('chkSpinThcGlobe')?.addEventListener('change', (e) => {
+    recordMissionAttempt();
     state.spinThcGlobe = e.target.checked;
     drawCurrent();
   });
   document.getElementById('slValleyHour')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
     state.valleyHour = Number(e.target.value);
     state.valleyTimeOfDay = (state.valleyHour >= 7.5 && state.valleyHour <= 17.5) ? 'day' : 'night';
-    syncControlsFromState();
+    syncControlsFromState({ skipQuickRebuild: true });
     drawCurrent();
   });
   document.getElementById('slThcTemp')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
     state.thcTempC = Number(e.target.value);
-    syncReadouts();
+    syncControlsFromState({ skipQuickRebuild: true });
     drawCurrent();
   });
   document.getElementById('slThcSal')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
     state.thcSalinityPsu = Number(e.target.value);
-    syncReadouts();
+    syncControlsFromState({ skipQuickRebuild: true });
     drawCurrent();
   });
   document.getElementById('slGreenlandMelt')?.addEventListener('input', (e) => {
+    recordMissionAttempt();
     state.greenlandMeltSv = Number(e.target.value);
-    syncReadouts();
+    syncControlsFromState({ skipQuickRebuild: true });
     drawCurrent();
   });
   document.getElementById('btnResetCam2A')?.addEventListener('click', () => {
@@ -1463,8 +1824,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     Object.assign(camera3d, { thcYawDeg: -28, thcPitchDeg: 20, thcZoom: 1.0 });
     drawCurrent();
   });
-  document.getElementById('selStationA')?.addEventListener('change', (e) => { state.stationA = e.target.value; drawCurrent(); });
-  document.getElementById('selStationB')?.addEventListener('change', (e) => { state.stationB = e.target.value; drawCurrent(); });
+  document.getElementById('selStationA')?.addEventListener('change', (e) => { recordMissionAttempt(); state.stationA = e.target.value; drawCurrent(); });
+  document.getElementById('selStationB')?.addEventListener('change', (e) => { recordMissionAttempt(); state.stationB = e.target.value; drawCurrent(); });
   document.getElementById('btnResetCam3D')?.addEventListener('click', () => {
     Object.assign(camera3d, { yawDeg: 100, pitchDeg: 14, zoom: 1.0, earth1AYawDeg: 100 });
     drawCurrent();
@@ -1473,39 +1834,48 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     Object.assign(camera3d, { ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0 });
     drawCurrent();
   });
+  document.getElementById('chkShowAllParams')?.addEventListener('change', (e) => {
+    showAllParams = e.target.checked;
+    syncShowAllParams(true);
+  });
   document.getElementById('btnResetCam4C')?.addEventListener('click', () => {
     Object.assign(camera3d, { ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0 });
-    document.querySelectorAll('[data-ekman-cam]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-ekman-cam') === 'iso'));
+    state.ekmanCamPreset = 'iso';
+    document.querySelectorAll('[data-ekman-cam]').forEach((b) => setBtnActive(b, b.getAttribute('data-ekman-cam') === 'iso'));
     drawCurrent();
   });
   document.getElementById('btnResetCam4B')?.addEventListener('click', () => {
     Object.assign(camera3d, { ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0 });
-    document.querySelectorAll('[data-enso-cam]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-enso-cam') === 'iso'));
+    state.ensoCamPreset = 'iso';
+    document.querySelectorAll('[data-enso-cam]').forEach((b) => setBtnActive(b, b.getAttribute('data-enso-cam') === 'iso'));
     drawCurrent();
   });
   document.querySelectorAll('[data-ekman-cam]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.getAttribute('data-ekman-cam');
+      state.ekmanCamPreset = mode;
       if (mode === 'top') Object.assign(camera3d, { ekmanYawDeg: 0, ekmanPitchDeg: 74, ekmanZoom: 1.02 });
       else if (mode === 'side') Object.assign(camera3d, { ekmanYawDeg: 0, ekmanPitchDeg: 7, ekmanZoom: 1.05 });
       else Object.assign(camera3d, { ekmanYawDeg: -26, ekmanPitchDeg: 24, ekmanZoom: 1.0 });
-      document.querySelectorAll('[data-ekman-cam]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('[data-ekman-cam]').forEach((b) => setBtnActive(b, b === btn));
       drawCurrent();
     });
   });
   document.querySelectorAll('[data-enso-cam]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const mode = btn.getAttribute('data-enso-cam');
+      state.ensoCamPreset = mode;
       if (mode === 'top') Object.assign(camera3d, { ensoYawDeg: 0, ensoPitchDeg: 68, ensoZoom: 1.0 });
       else if (mode === 'side') Object.assign(camera3d, { ensoYawDeg: 0, ensoPitchDeg: 5, ensoZoom: 1.05 });
       else Object.assign(camera3d, { ensoYawDeg: -14, ensoPitchDeg: 22, ensoZoom: 1.0 });
-      document.querySelectorAll('[data-enso-cam]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('[data-enso-cam]').forEach((b) => setBtnActive(b, b === btn));
       drawCurrent();
     });
   });
 
   document.querySelectorAll('[data-monsoon-month]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      recordMissionAttempt();
       state.monthIndex = Number(btn.getAttribute('data-monsoon-month'));
       syncMonthSliders(state.monthIndex);
       syncContextualControls();
@@ -1516,7 +1886,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   document.querySelectorAll('[data-oni-preset]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.oniIndex = Number(btn.getAttribute('data-oni-preset'));
+      recordMissionAttempt();
+      applyEnsoCoupling('oni', Number(btn.getAttribute('data-oni-preset')));
       syncControlsFromState();
       renderQuickBar();
       drawCurrent();
@@ -1526,9 +1897,14 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   const bindSeg = (attr, stateKey, onAfter) => {
     document.querySelectorAll(`[${attr}]`).forEach((btn) => {
       btn.addEventListener('click', () => {
+        recordMissionAttempt();
         const raw = btn.getAttribute(attr);
-        state[stateKey] = attr === 'data-ekman-wind' ? Number(raw) : raw;
-        document.querySelectorAll(`[${attr}]`).forEach((b) => b.classList.toggle('is-active', b === btn));
+        if (stateKey === 'altitudeMode') {
+          applyAltitudeMode(raw);
+        } else {
+          state[stateKey] = attr === 'data-ekman-wind' ? Number(raw) : raw;
+        }
+        document.querySelectorAll(`[${attr}]`).forEach((b) => setBtnActive(b, b === btn));
         onAfter?.();
         syncControlsFromState();
         renderQuickBar();
@@ -1599,8 +1975,6 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     setVal('selStationA', state.stationA);
     setVal('selStationB', state.stationB);
 
-    const chkRot = document.getElementById('chkRotatingEarth');
-    if (chkRot) chkRot.checked = state.omegaScale > 0.08;
     const chkSpin = document.getElementById('chkSpinGlobe3D');
     if (chkSpin) {
       chkSpin.checked = state.spinGlobe3D !== false;
@@ -1611,6 +1985,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (chkSpinOcean) chkSpinOcean.checked = state.spinOceanGlobe !== false;
     const chkSpinThc = document.getElementById('chkSpinThcGlobe');
     if (chkSpinThc) chkSpinThc.checked = state.spinThcGlobe !== false;
+    const setActiveAttr = (attr, key) => {
+      document.querySelectorAll(`[${attr}]`).forEach((b) => {
+        setBtnActive(b, String(b.getAttribute(attr)) === String(state[key]));
+      });
+    };
     for (const [attr, key] of [
       ['data-zone-overlay', 'zoneOverlay'],
       ['data-wind-sub', 'windSubMode'],
@@ -1621,13 +2000,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       ['data-alt-mode', 'altitudeMode'],
       ['data-hemi-view', 'windHemiView'],
       ['data-m4a-proj', 'mode4AProjection'],
-      ['data-ekman-wind', 'ekmanWindDirDeg']
+      ['data-ekman-wind', 'ekmanWindDirDeg'],
+      ['data-ekman-cam', 'ekmanCamPreset'],
+      ['data-enso-cam', 'ensoCamPreset']
     ]) {
-      document.querySelectorAll(`[${attr}]`).forEach((b) => {
-        const active = String(b.getAttribute(attr)) === String(state[key]);
-        b.classList.toggle('is-active', active);
-        b.setAttribute('aria-pressed', String(active));
-      });
+      setActiveAttr(attr, key);
     }
     syncOmegaPresetActive();
     syncOniPresetActive();
@@ -1692,11 +2069,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       : null;
     setTxt('slStormRadiusVal', fs2B?.radiusClampedForH
       ? `${state.stormRadiusKm} km (ใช้จริง ${fs2B.radiusKm} km ขั้นต่ำ H)`
-      : `${state.stormRadiusKm} km`);
-    setTxt('slIsobarCurveVal', `${state.isobarCurvaturePct}%`);
+      : (state.altitudeMode === 'geostrophic' || state.isobarCurvaturePct === 0 ? '∞ (เส้นตรง)' : `${state.stormRadiusKm} km`));
+    setTxt('slIsobarCurveVal', state.altitudeMode === 'geostrophic' ? '0% (ล็อก)' : `${state.isobarCurvaturePct}%`);
     setTxt('slFrictionVal', state.altitudeMode === 'geostrophic'
-      ? (Math.abs(state.latDeg) < 2 ? '0.00 (ไร้ CF)' : (state.isobarCurvaturePct >= 50 ? '0.00 (พายุ PGF=CF)' : '0.00 (PGF = CF)'))
-      : (state.altitudeMode === 'upper' ? '0.00 (Gradient Wind)' : state.frictionCoeff.toFixed(2)));
+      ? '0.00 (ล็อก PGF = CF)'
+      : (state.altitudeMode === 'upper' ? '0.00 (ลมระดับบน)' : state.frictionCoeff.toFixed(2)));
     setTxt('slOmegaScaleVal', `${state.omegaScale.toFixed(1)}×`);
     setTxt('slMonsoonStrengthVal', `${Math.round(state.monsoonStrength * 100)}%`);
     setTxt('slGyreWindVal', `${state.gyreWindPct}%`);
@@ -1713,6 +2090,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const stB = getStationClimograph(state.stationB);
     setTxt('acClimoATitle', `แผนภูมิภูมิอากาศ: ${stA.nameTh} (${stA.koppen})`);
     setTxt('acClimoBTitle', `แผนภูมิภูมิอากาศ: ${stB.nameTh} (${stB.koppen})`);
+    const termA = document.getElementById('acClimoATermBtn');
+    const termB = document.getElementById('acClimoBTermBtn');
+    if (termA) termA.setAttribute('data-term', stA.koppen);
+    if (termB) termB.setAttribute('data-term', stB.koppen);
     document.getElementById('acChartClimoA')?.setAttribute('aria-label', `แผนภูมิภูมิอากาศ: ${stA.nameTh} (${stA.koppen})`);
     document.getElementById('acChartClimoB')?.setAttribute('aria-label', `แผนภูมิภูมิอากาศ: ${stB.nameTh} (${stB.koppen})`);
     setTxt('acClimoBSub', stB.summaryTh);
@@ -1797,6 +2178,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         if (lastPinchDist && lastPinchDist > 8) {
           const scale = dist / lastPinchDist;
           if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom * scale));
+          else if (orbit === '1D-3d') camera3d.oroZoom = Math.max(0.68, Math.min(1.85, camera3d.oroZoom * scale));
           else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom * scale));
           else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom * scale));
           else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom * scale));
@@ -1812,6 +2194,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const dy = e.clientY - ly;
       if (orbit === '1A') {
         camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - dx * 0.45) % 360 + 360) % 360;
+      } else if (orbit === '1D-3d') {
+        camera3d.oroYawDeg -= dx * 0.45;
+        camera3d.oroPitchDeg = Math.max(5, Math.min(70, camera3d.oroPitchDeg + dy * 0.35));
       } else if (orbit === '2A-3d') {
         camera3d.localYawDeg -= dx * 0.45;
         camera3d.localPitchDeg = Math.max(6, Math.min(72, camera3d.localPitchDeg + dy * 0.35));
@@ -1866,6 +2251,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       e.preventDefault();
       const dz = e.deltaY > 0 ? -0.08 : 0.08;
       if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + dz));
+      else if (orbit === '1D-3d') camera3d.oroZoom = Math.max(0.68, Math.min(1.85, camera3d.oroZoom + dz));
       else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom + dz));
       else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + dz));
       else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom + dz));
@@ -1882,6 +2268,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       let handled = true;
       if (e.key === 'ArrowLeft') {
         if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg + stepYaw) % 360 + 360) % 360;
+        else if (orbit === '1D-3d') camera3d.oroYawDeg -= stepYaw;
         else if (orbit === '2A-3d') camera3d.localYawDeg -= stepYaw;
         else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg + stepYaw) % 360 + 360) % 360;
         else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg + stepYaw) % 360 + 360) % 360;
@@ -1890,6 +2277,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         else if (orbit === '4B') camera3d.ensoYawDeg -= stepYaw;
       } else if (e.key === 'ArrowRight') {
         if (orbit === '1A') camera3d.earth1AYawDeg = ((camera3d.earth1AYawDeg - stepYaw) % 360 + 360) % 360;
+        else if (orbit === '1D-3d') camera3d.oroYawDeg += stepYaw;
         else if (orbit === '2A-3d') camera3d.localYawDeg += stepYaw;
         else if (orbit === '3A') camera3d.yawDeg = ((camera3d.yawDeg - stepYaw) % 360 + 360) % 360;
         else if (orbit === '4A') camera3d.ocean4AYawDeg = ((camera3d.ocean4AYawDeg - stepYaw) % 360 + 360) % 360;
@@ -1897,28 +2285,32 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         else if (orbit === '4C') camera3d.ekmanYawDeg += stepYaw;
         else if (orbit === '4B') camera3d.ensoYawDeg += stepYaw;
       } else if (e.key === 'ArrowUp' && orbit !== '1A') {
-        if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg + stepPitch));
+        if (orbit === '1D-3d') camera3d.oroPitchDeg = Math.max(5, Math.min(70, camera3d.oroPitchDeg + stepPitch));
+        else if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg + stepPitch));
         else if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg + stepPitch));
         else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg + stepPitch));
         else if (orbit === '4D') camera3d.thcPitchDeg = Math.max(-65, Math.min(65, camera3d.thcPitchDeg + stepPitch));
         else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg + stepPitch));
         else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg + stepPitch));
       } else if (e.key === 'ArrowDown' && orbit !== '1A') {
-        if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg - stepPitch));
+        if (orbit === '1D-3d') camera3d.oroPitchDeg = Math.max(5, Math.min(70, camera3d.oroPitchDeg - stepPitch));
+        else if (orbit === '2A-3d') camera3d.localPitchDeg = Math.max(4, Math.min(72, camera3d.localPitchDeg - stepPitch));
         else if (orbit === '3A') camera3d.pitchDeg = Math.max(-65, Math.min(65, camera3d.pitchDeg - stepPitch));
         else if (orbit === '4A') camera3d.ocean4APitchDeg = Math.max(-65, Math.min(65, camera3d.ocean4APitchDeg - stepPitch));
         else if (orbit === '4D') camera3d.thcPitchDeg = Math.max(-65, Math.min(65, camera3d.thcPitchDeg - stepPitch));
         else if (orbit === '4C') camera3d.ekmanPitchDeg = Math.max(4, Math.min(78, camera3d.ekmanPitchDeg - stepPitch));
         else if (orbit === '4B') camera3d.ensoPitchDeg = Math.max(2, Math.min(72, camera3d.ensoPitchDeg - stepPitch));
       } else if ((e.key === '+' || e.key === '=') && orbit !== '1A') {
-        if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom + 0.08));
+        if (orbit === '1D-3d') camera3d.oroZoom = Math.max(0.68, Math.min(1.85, camera3d.oroZoom + 0.08));
+        else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom + 0.08));
         else if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom + 0.08));
         else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom + 0.08));
         else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom + 0.08));
         else if (orbit === '4C') camera3d.ekmanZoom = Math.max(0.68, Math.min(1.85, camera3d.ekmanZoom + 0.08));
         else if (orbit === '4B') camera3d.ensoZoom = Math.max(0.68, Math.min(1.85, camera3d.ensoZoom + 0.08));
       } else if ((e.key === '-' || e.key === '_') && orbit !== '1A') {
-        if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom - 0.08));
+        if (orbit === '1D-3d') camera3d.oroZoom = Math.max(0.68, Math.min(1.85, camera3d.oroZoom - 0.08));
+        else if (orbit === '2A-3d') camera3d.localZoom = Math.max(0.68, Math.min(1.85, camera3d.localZoom - 0.08));
         else if (orbit === '3A') camera3d.zoom = Math.max(0.72, Math.min(1.85, camera3d.zoom - 0.08));
         else if (orbit === '4A') camera3d.ocean4AZoom = Math.max(0.72, Math.min(1.85, camera3d.ocean4AZoom - 0.08));
         else if (orbit === '4D') camera3d.thcZoom = Math.max(0.72, Math.min(1.85, camera3d.thcZoom - 0.08));
@@ -1997,6 +2389,81 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
+  // Offline Glossary Popover Controller (hover on desktop, tap on mobile, viewport clamped)
+  const termPop = document.getElementById('acTermPopover');
+  let activeTermBtn = null;
+  let termOpenedByHover = false;
+  const closeTermPop = () => {
+    if (!termPop || termPop.hidden) return;
+    termPop.hidden = true;
+    activeTermBtn?.setAttribute('aria-expanded', 'false');
+    activeTermBtn = null;
+    termOpenedByHover = false;
+  };
+  const showTermPop = (trigger, fromHover = false) => {
+    if (!termPop || !trigger) return;
+    const key = trigger.getAttribute('data-term');
+    const entry = GLOSSARY_TERMS[key];
+    if (!entry) return;
+    if (activeTermBtn && activeTermBtn !== trigger) {
+      activeTermBtn.setAttribute('aria-expanded', 'false');
+    }
+    activeTermBtn = trigger;
+    termOpenedByHover = fromHover;
+    trigger.setAttribute('aria-expanded', 'true');
+    termPop.innerHTML = `<strong>${entry.term} — ${entry.titleTh}</strong><p>${entry.descTh}</p>`;
+    termPop.hidden = false;
+    const tr = trigger.getBoundingClientRect();
+    const pr = termPop.getBoundingClientRect();
+    const vw = window.innerWidth || 360;
+    const vh = window.innerHeight || 640;
+    const popW = Math.min(286, Math.max(200, vw - 24));
+    termPop.style.width = `${popW}px`;
+    const popH = Math.max(72, termPop.getBoundingClientRect().height || pr.height || 96);
+    const left = Math.max(12, Math.min(vw - popW - 12, tr.left + tr.width * 0.5 - popW * 0.5));
+    let top = tr.bottom + 8;
+    if (top + popH > vh - 12) top = Math.max(12, tr.top - popH - 8);
+    termPop.style.left = `${Math.round(left)}px`;
+    termPop.style.top = `${Math.round(top)}px`;
+  };
+  document.querySelectorAll('[data-term]').forEach((btn) => {
+    btn.setAttribute('aria-expanded', 'false');
+    btn.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') showTermPop(btn, true);
+    });
+    btn.addEventListener('pointerleave', (e) => {
+      if (e.pointerType !== 'touch' && termOpenedByHover) closeTermPop();
+    });
+    btn.addEventListener('focus', () => {
+      showTermPop(btn, true);
+    });
+    btn.addEventListener('blur', () => {
+      if (termOpenedByHover) closeTermPop();
+    });
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activeTermBtn === btn && termPop && !termPop.hidden && !termOpenedByHover) {
+        closeTermPop();
+      } else {
+        showTermPop(btn, false);
+      }
+    });
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (termPop && !termPop.hidden && !termPop.contains(e.target) && !e.target?.closest?.('[data-term]')) {
+      closeTermPop();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeTermPop();
+  });
+  window.addEventListener('scroll', () => {
+    if (termOpenedByHover) closeTermPop();
+  }, true);
+  window.addEventListener('resize', closeTermPop);
+
+  syncShowAllParams(false);
   syncLayerCheckboxes();
   syncControlsFromState();
   syncContextualControls();

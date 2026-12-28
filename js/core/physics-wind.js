@@ -2,7 +2,7 @@
  * Mode 2 Pure Physics: Thermal Circulation, Sea/Land Breeze, Monsoons,
  * Coriolis Parameter, 4-Force Isobar Balance (Upper vs Surface Wind),
  * and Smooth Velocity Field for Float32Array Advection Particles.
- * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
+ * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
 export const OMEGA_EARTH = 7.2921e-5; // rad/s
@@ -13,6 +13,22 @@ function clamp(v, lo, hi) {
   const n = Number(v);
   if (!Number.isFinite(n)) return lo;
   return Math.max(lo, Math.min(hi, n));
+}
+
+/**
+ * Inverse curvature coupling (κ ∝ 1/r):
+ * r = 200 km -> 100%, r = 2000 km -> 10%, r -> ∞ -> 0%.
+ */
+export function radiusKmToCurvaturePct(radiusKm) {
+  const r = Number(radiusKm);
+  if (!Number.isFinite(r) || r <= 0) return 0;
+  return clamp(Math.round((200 / r) * 100), 1, 100);
+}
+
+export function curvaturePctToRadiusKm(curvePct) {
+  const c = Number(curvePct);
+  if (!Number.isFinite(c) || c <= 0) return Infinity;
+  return Math.round(clamp(200 / (c / 100), 200, 2000));
 }
 
 export function computeCoriolisParameter(latDeg = 15) {
@@ -222,20 +238,27 @@ export function computeWindForces({
   altitudeMode = 'surface',
   frictionCoeff = 0.35,
   radiusKm = 600,
-  isobarCurvaturePct = 0
+  isobarCurvaturePct
 } = {}) {
   const isLow = pressureCenterType !== 'H';
   const lat = clamp(latDeg, -85, 85);
   const gradHpa = clamp(pressureGradHpaPer100Km, 0.5, 10);
   const isGeo = altitudeMode === 'geostrophic';
   const isUpper = altitudeMode === 'upper' || isGeo;
-  const curvePct = clamp(isobarCurvaturePct, 0, 100);
-  const kf = isUpper ? 0 : clamp(frictionCoeff, 0, 0.85);
   const f = computeCoriolisParameter(lat);
   const absF = Math.abs(f);
   const isEquatorial = Math.abs(lat) < 2;
   const isNorth = lat >= 0;
-  const isCurvedStorm = isGeo && !isEquatorial && curvePct >= 50;
+
+  // Strict PGF = CF lock: kf = 0, curvature = 0, r -> ∞, Fc = 0
+  const hasExplicitCurve = isobarCurvaturePct !== undefined && isobarCurvaturePct !== null && Number.isFinite(Number(isobarCurvaturePct));
+  const rawCurvePct = hasExplicitCurve
+    ? clamp(isobarCurvaturePct, 0, 100)
+    : radiusKmToCurvaturePct(radiusKm);
+  const curvePct = isGeo ? 0 : rawCurvePct;
+  const kf = isUpper ? 0 : clamp(frictionCoeff, 0, 0.85);
+  const isCurved = !isGeo && curvePct > 0;
+  const isCurvedStorm = false;
 
   // PGF acceleration magnitude: (1/rho) * dP/dn
   const dpDn = (gradHpa * 100) / 100000; // Pa / m
@@ -248,20 +271,25 @@ export function computeWindForces({
     ? 90
     : ((isUpper || kf <= 0.001) ? 0 : clamp(Math.round((crossRad * 180) / Math.PI), 0, 52));
 
-  // Coupled radial + tangential gradient-wind quadratic:
+  // Coupled radial + tangential gradient-wind quadratic (when isobars are curved, κ = 1/r > 0):
   //   At surface: fEffSurf = |f| / cos(alpha) so v^2/r + (|f|/cos α)*v = PGF (exact |PGF + CF + Fric|_r = F_c!)
-  //   At curved PGF=CF storm (alpha = 0, kf = 0): exact circular gradient wind (|PGF - CF| = F_c > 0!)
+  //   At upper curved: exact circular gradient wind (|PGF - CF| = F_c for L, |CF - PGF| = F_c for H)
+  //   At geostrophic (PGF = CF) or straight isobars (curvePct = 0): r -> ∞, Fc = 0!
   const fEff = Math.max(absF, 3.2e-5);
   const vGeo = pgfAccel / fEff;
-  const rCyc = clamp(Number(radiusKm) || 600, 180, 2200) * 1000;
+  const rFromInput = Number.isFinite(Number(radiusKm)) && Number(radiusKm) > 0
+    ? Number(radiusKm)
+    : curvaturePctToRadiusKm(curvePct);
+  const rCyc = clamp(rFromInput, 180, 2200) * 1000;
   const fEffSurf = (!isEquatorial && !isUpper) ? (absF / Math.max(0.2, Math.cos(crossRad))) : absF;
-  let vActive = vGeo;
-  let rActive = rCyc;
+  const useCircularBalance = !isEquatorial && isCurved;
+  let vActive = isUpper ? vGeo : vGeo * Math.cos(crossRad);
+  let rActive = useCircularBalance ? rCyc : Infinity;
   let radiusClampedForH = false;
 
   if (isEquatorial) {
     vActive = Math.min(48, vGeo * (1 - kf * 0.35));
-  } else if (!isGeo || isCurvedStorm) {
+  } else if (useCircularBalance) {
     if (isLow) {
       // Cyclonic gradient wind: v^2/r + fEff*v = PGF (always real positive root)
       const b = fEffSurf * rCyc;
@@ -277,11 +305,16 @@ export function computeWindForces({
   }
 
   const windSpeedMs = clamp(vActive, 1.5, 76);
-  const useCircularBalance = !isEquatorial && (!isGeo || isCurvedStorm);
   const centripetalAccel = useCircularBalance ? (vActive * vActive) / rActive : 0;
-  const coriolisAccel = isEquatorial ? 0 : (useCircularBalance ? absF * vActive : pgfAccel);
+  const coriolisAccel = isEquatorial
+    ? 0
+    : (useCircularBalance ? absF * vActive : (isUpper ? pgfAccel : absF * vActive));
   const frictionAccel = isUpper ? 0 : (isEquatorial ? kf * pgfAccel * 0.5 : kDrag * vActive);
   const isNearGeostrophicStorm = useCircularBalance && kf <= 0.02 && (centripetalAccel / Math.max(pgfAccel, 1e-9)) <= 0.28;
+  const effectiveRadiusKm = useCircularBalance ? Math.round(rActive / 1000) : Infinity;
+  const geostrophicLockReasonTh = isGeo
+    ? 'ระดับบนไร้แรงเสียดทานผิวพื้น (kf = 0) และเส้นไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞) จึงไม่มีแรงสู่ศูนย์กลาง (Fc = v²/r = 0)'
+    : '';
 
   // Rotation sense viewed from above
   // NH: L -> CCW, H -> CW | SH: L -> CW, H -> CCW
@@ -325,11 +358,14 @@ export function computeWindForces({
   return {
     pressureCenterType: isLow ? 'L' : 'H',
     pressureGradHpaPer100Km: gradHpa,
-    radiusKm: Math.round(rActive / 1000),
+    radiusKm: effectiveRadiusKm,
+    effectiveRadiusKm,
     radiusClampedForH,
     isobarCurvaturePct: curvePct,
+    isStraightIsobars: !useCircularBalance,
     isCurvedStorm,
     isNearGeostrophicStorm,
+    geostrophicLockReasonTh,
     latDeg: lat,
     altitudeMode: isGeo ? 'geostrophic' : (isUpper ? 'upper' : 'surface'),
     frictionCoeff: kf,

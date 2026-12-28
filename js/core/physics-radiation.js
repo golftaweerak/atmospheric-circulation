@@ -1,12 +1,14 @@
 /**
  * Mode 1 Pure Physics: Solar Radiation, Axial Tilt, Vertical Atmosphere,
  * Surface Albedo, Clouds/Aerosols, and Orographic Rain-Shadow Lapse Rate.
- * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
+ * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
 export const DEG2RAD = Math.PI / 180;
 export const RAD2DEG = 180 / Math.PI;
 export const SOLAR_CONSTANT_WM2 = 1361;
+export const MESOPAUSE_RANGE_KM = [80, 85];
+export const MESOPAUSE_KM = 85;
 export const HOMOSPHERE_TOP_KM = 90;
 
 export const MONTH_NAMES_TH = [
@@ -17,7 +19,7 @@ export const MONTH_NAMES_TH = [
 export const ATMOSPHERE_LAYERS = [
   { id: 'troposphere', nameTh: 'โทรโพสเฟียร์', minKm: 0, maxKm: 12, descTh: 'อากาศแปรปรวน เกิดเมฆและฝน อุณหภูมิลดลงตามความสูง' },
   { id: 'stratosphere', nameTh: 'สตราโตสเฟียร์', minKm: 12, maxKm: 50, descTh: 'มีชั้นโอโซนดูดกลืนรังสี UV ทำให้อุณหภูมิสูงขึ้นตามความสูง' },
-  { id: 'mesosphere', nameTh: 'มีโซสเฟียร์', minKm: 50, maxKm: 85, descTh: 'อุณหภูมิลดต่ำสุดราว −90 °C ดาวตกมักเผาไหม้ในชั้นนี้' },
+  { id: 'mesosphere', nameTh: 'เมโซสเฟียร์', minKm: 50, maxKm: 85, descTh: 'อุณหภูมิลดต่ำสุดราว −90 °C ดาวตกมักเผาไหม้ในชั้นนี้' },
   { id: 'thermosphere', nameTh: 'เทอร์โมสเฟียร์', minKm: 85, maxKm: 120, descTh: 'อากาศเบาบางมาก ดูดกลืนรังสีพลังงานสูง เกิดแสงเหนือ–ใต้' }
 ];
 
@@ -256,6 +258,7 @@ export function computeOrographicProfile({
   const leewardTempC = summitTempC + dryAdiabaticCPerKm * hMtn;
 
   const moistureCondensationFactor = clamp((climbAboveLcl / 2.2) * (rh0 / 80), 0, 1);
+  const moistureFluxIndex = Number(((rh0 / 100) * wind).toFixed(2));
   const rainRateMmHr = Number((moistureCondensationFactor * wind * 2.4).toFixed(1));
   // Thermodynamic Magnus-Tetens saturation vapor pressure (hPa) for accurate Foehn drying
   const esHpa = (tC) => 6.112 * Math.exp((17.67 * tC) / (tC + 243.5));
@@ -270,6 +273,9 @@ export function computeOrographicProfile({
     mountainHeightKm: hMtn,
     windSpeedMs: wind,
     envLapseRateCPerKm,
+    dryAdiabaticCPerKm,
+    moistAdiabaticCPerKm,
+    moistureFluxIndex,
     lclKm: Number(lclKm.toFixed(2)),
     tempAtLclC: Number(tempAtLclC.toFixed(1)),
     summitTempC: Number(summitTempC.toFixed(1)),

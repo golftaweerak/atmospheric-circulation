@@ -2,10 +2,10 @@
  * Mode 3 Pure Physics (v10): Continuous Omega-Scale 1-Cell <-> 3-Cell+ Circulation,
  * Upper-Tropospheric Anti-Trades & Rossby Jet Streams, Seasonal ITCZ,
  * and Smooth C^1 NW->SE Asian Monsoon Trough & Vector Field.
- * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
+ * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
-import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=19';
+import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=31';
 
 export const CELL_DEFINITIONS = [
   { id: 'hadley', nameTh: 'เซลล์แฮดลีย์', minAbsLat: 0, maxAbsLat: 30, windTh: 'ลมค้า (Trade Winds)' },
@@ -226,7 +226,7 @@ export function computeLatitudinalProfile({ rotating = true, omegaScale, monthIn
   return { rotating, omegaScale, monthIndex, axialTiltDeg, points };
 }
 
-// Monthly Asian monsoon seasonal index aligned with TMD / IPST climatology:
+// Monthly Asian monsoon seasonal index aligned with TMD / Standard Textbook climatology:
 // NE winter monsoon (Nov-Feb), Mar/Oct transitions, active SW monsoon (May-Sep).
 const MONSOON_SEASON_PROFILE = [
   -0.95, // Jan (peak NE)

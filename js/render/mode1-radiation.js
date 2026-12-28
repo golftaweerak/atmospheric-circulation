@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=19';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=19';
+} from '../core/physics-radiation.js?v=31';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=31';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -30,9 +30,10 @@ import {
   drawWaveWaterBody,
   drawTreeDetailed,
   drawSunDisc
-} from './canvas-labels.js?v=19';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=19';
+} from './canvas-labels.js?v=31';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=31';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
+import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
@@ -1571,6 +1572,71 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     windSpeedMs: state.windSpeedMs ?? 10
   });
 
+  // Real-World 3D WebGL Diorama path (graceful 2D fallback in Node headless tests)
+  const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 28) };
+  const dio = renderOrographicDiorama3D(ctx, dioRect, oro, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+  if (dio.rendered) {
+    const a = dio.anchors;
+    const isCompactTitle = rect.w < 560;
+    labelQueue.push({
+      sx: rect.x + rect.w * 0.5,
+      sy: rect.y + 12,
+      text: isCompactTitle
+        ? `ภูเขากั้นลม • สูง ${oro.mountainHeightKm.toFixed(1)} km • ลม ${oro.windSpeedMs} m/s (ลากหมุนได้)`
+        : `ภูเขากั้นลมและเขตเงาฝน • สูง ${oro.mountainHeightKm.toFixed(1)} km • ลม ${oro.windSpeedMs} m/s (Γd 9.8 / Γm 5.5 °C/km คงที่) • ลากหมุน / ซูมได้`,
+      opts: { tier: 'primary', fontSize: isCompactTitle ? 9.4 : 10.3, priority: 1 }
+    });
+    if (a.ocean?.visible) {
+      labelQueue.push({
+        sx: a.ocean.sx,
+        sy: a.ocean.sy + 18,
+        text: 'ไอน้ำระเหยจากทะเล',
+        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.2, weight: '600', priority: 1 }
+      });
+    }
+    if (a.windwardBase?.visible) {
+      labelQueue.push({
+        sx: a.windwardBase.sx,
+        sy: a.windwardBase.sy + 20,
+        text: `รับลม ${oro.baseTempC.toFixed(0)}°C • RH ${oro.baseRhPct}%`,
+        opts: { tier: 'primary', fontSize: 9.4, weight: '600', priority: 1 }
+      });
+    }
+    if (oro.hasCloud && a.lcl?.visible) {
+      labelQueue.push({
+        sx: Math.max(rect.x + 12, a.lcl.sx),
+        sy: Math.max(rect.y + 36, a.lcl.sy - 8),
+        text: `ระดับควบแน่น (LCL ${oro.lclKm.toFixed(1)} km)`,
+        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.1, align: 'left', weight: '600', priority: 1 }
+      });
+    }
+    if (a.summit?.visible) {
+      labelQueue.push({
+        sx: a.summit.sx,
+        sy: Math.max(rect.y + 32, a.summit.sy - 14),
+        text: `ยอดเขา ${oro.summitTempC.toFixed(1)}°C${oro.summitTempC <= 0 ? ' (หิมะ)' : ''}`,
+        opts: { tier: 'primary', fontSize: 9.8, weight: '700', priority: 1 }
+      });
+    }
+    if (a.leeward?.visible) {
+      labelQueue.push({
+        sx: Math.min(rect.x + rect.w - 14, a.leeward.sx),
+        sy: a.leeward.sy + 20,
+        text: `${oro.hasRainShadow ? 'เขตเงาฝน (ลมอุ่นแห้ง)' : 'ด้านหลังเขา'} ${oro.leewardTempC.toFixed(1)}°C • RH ${oro.leewardRhPct}%`,
+        opts: { color: oro.hasRainShadow ? (isDark ? '#fdba74' : '#9a3412') : pal.primary, fontSize: 9.4, weight: '600', priority: 1 }
+      });
+    }
+    if (showSec && oro.hasCloud && oro.rainRateMmHr > 0.2 && a.rain?.visible) {
+      labelQueue.push({
+        sx: Math.max(rect.x + 12, a.rain.sx - 18),
+        sy: Math.max(rect.y + 42, a.rain.sy),
+        text: `ฟลักซ์ความชื้น → ฝน ${oro.rainRateMmHr.toFixed(1)} mm/h`,
+        opts: { color: isDark ? '#e0f2fe' : '#0f172a', haloColor: isDark ? 'rgba(6,11,25,0.92)' : 'rgba(248,250,252,0.94)', fontSize: 9.1, align: 'right', weight: '600', priority: 2 }
+      });
+    }
+    return;
+  }
+
   const padX = 14;
   const sceneX = rect.x + padX;
   const sceneW = Math.max(240, rect.w - padX * 2);
@@ -1845,8 +1911,8 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     sy: rect.y + 14,
     text: isCompactOroTitle
       ? `ภูเขากั้นลม • สูง ${oro.mountainHeightKm.toFixed(1)} km • ลม ${oro.windSpeedMs} m/s`
-      : `ภูเขากั้นลมและเขตเงาฝน • สูง ${oro.mountainHeightKm.toFixed(1)} km • ลม ${oro.windSpeedMs} m/s (แห้ง 9.8 / ชื้น 5.5 °C/km)`,
-    opts: { tier: 'primary', fontSize: isCompactOroTitle ? 9.5 : 10.6, priority: 1 }
+      : `ภูเขากั้นลมและเขตเงาฝน • สูง ${oro.mountainHeightKm.toFixed(1)} km • ลม ${oro.windSpeedMs} m/s (Γd 9.8 / Γm 5.5 °C/km คงที่)`,
+    opts: { tier: 'primary', fontSize: isCompactOroTitle ? 9.5 : 10.4, priority: 1 }
   });
   labelQueue.push({
     sx: (sceneX + oceanEndX) * 0.5,
@@ -1876,7 +1942,7 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     labelQueue.push({
       sx: mLeftX + (peakX - mLeftX) * 0.45,
       sy: Math.max(rect.y + 34, lclY - 46),
-      text: `ฝนตกหน้ารับลม ${oro.rainRateMmHr.toFixed(1)} mm/hr`,
+      text: `ฟลักซ์ความชื้น → ฝน ${oro.rainRateMmHr.toFixed(1)} mm/h`,
       opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
     });
   }
@@ -2014,7 +2080,7 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   const layerBounds = [
     { nameTh: 'โทรโพสเฟียร์', minKm: 0, maxKm: tropoH },
     { nameTh: 'สตราโตสเฟียร์', minKm: tropoH, maxKm: 50 },
-    { nameTh: 'มีโซสเฟียร์', minKm: 50, maxKm: 85 },
+    { nameTh: 'เมโซสเฟียร์', minKm: 50, maxKm: 85 },
     { nameTh: 'เทอร์โมสเฟียร์', minKm: 85, maxKm: 120 }
   ];
   for (const lay of layerBounds) {
@@ -2046,18 +2112,29 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     ctx.fillRect(px, yOfKm(35), pw, yOfKm(20) - yOfKm(35));
   }
 
+  // Mesopause band (80–85 km) per standard textbook
+  ctx.save();
+  ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(2, 132, 199, 0.12)';
+  ctx.fillRect(px, yOfKm(85), pw, yOfKm(80) - yOfKm(85));
+  ctx.restore();
+  labelQueue.push({
+    sx: px + 8,
+    sy: yOfKm(82.5),
+    text: 'เมโซพอส (80–85 km)',
+    opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, weight: '600', align: 'left', priority: 1 }
+  });
+
   if (showSec) {
     labelQueue.push({ sx: px + pw * 0.22, sy: yOfKm(27.5), text: `ชั้นโอโซน (${ozonePct}%)`, opts: { tier: 'secondary', fontSize: 9.2, priority: 2 } });
     labelQueue.push({ sx: px + pw * 0.12, sy: yOfKm(tropoH) - 7, text: `โทรโพพอส (${tropoH.toFixed(0)} km)`, opts: { tier: 'secondary', fontSize: 8.6, align: 'left', priority: 3 } });
     labelQueue.push({ sx: px + pw * 0.12, sy: yOfKm(50) - 7, text: 'สตราโตพอส', opts: { tier: 'secondary', fontSize: 8.6, align: 'left', priority: 3 } });
-    labelQueue.push({ sx: px + pw * 0.26, sy: yOfKm(85) + 9, text: 'มีโซพอส', opts: { tier: 'secondary', fontSize: 8.6, align: 'left', priority: 3 } });
   }
 
   if (rect.w >= 340) {
     drawAtmosphereIcons1C(ctx, px, pw, yOfKm, isDark, timeSec);
   }
 
-  // Homosphere / Heterosphere 90 km dashed boundary
+  // Homopause / Turbopause (~90 km) dashed boundary
   const y90 = yOfKm(HOMOSPHERE_TOP_KM);
   ctx.save();
   ctx.setLineDash([6, 4]);
@@ -2071,7 +2148,7 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   labelQueue.push({
     sx: px + pw * 0.44,
     sy: y90 - 11,
-    text: '90 km รอยต่อโฮโมสเฟียร์ / เฮเทอโรสเฟียร์',
+    text: 'โฮโมพอส / เทอร์โบพอส (~90 km)',
     opts: { tier: 'primary', fontSize: 9.4, priority: 1 }
   });
 

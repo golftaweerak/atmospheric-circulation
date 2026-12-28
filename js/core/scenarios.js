@@ -1,6 +1,6 @@
 /**
  * Curated One-Click Discovery Scenarios & Live Dynamic Mechanism Summaries
- * spanning Modes 1–4 (Zero DOM/Canvas imports, Natural IPST Thai).
+ * spanning Modes 1–4 (Zero DOM/Canvas imports, Standard Textbook Thai).
  */
 
 import {
@@ -12,10 +12,53 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=19';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=19';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=19';
-import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=19';
+} from './physics-radiation.js?v=31';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=31';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=31';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=31';
+
+export const GLOSSARY_TERMS = {
+  ONI: {
+    term: 'ONI',
+    titleTh: 'ดัชนีนีโญมหาสมุทร (Oceanic Niño Index)',
+    descTh: 'ค่าเบี่ยงเบนอุณหภูมิผิวน้ำทะเลเฉลี่ย 3 เดือนบริเวณแปซิฟิกศูนย์สูตร (Niño 3.4) ≥ +0.5 °C คือเอลนีโญ และ ≤ −0.5 °C คือลานีญา'
+  },
+  psu: {
+    term: 'psu',
+    titleTh: 'หน่วยความเค็มเชิงปฏิบัติ (Practical Salinity Unit)',
+    descTh: 'ระบุปริมาณเกลือละลายในน้ำทะเลเทียบเท่าน้ำหนักกรัมต่อกิโลกรัม (g/kg) โดยน้ำทะเลเฉลี่ยมีความเค็มประมาณ 35 psu'
+  },
+  Sv: {
+    term: 'Sv',
+    titleTh: 'สเวอร์ดรุป (Sverdrup)',
+    descTh: 'หน่วยวัดอัตราการไหลของกระแสน้ำมหาสมุทรขนาดใหญ่ โดย 1 Sv = 10⁶ m³/s (หนึ่งล้านลูกบาศก์เมตรต่อวินาที)'
+  },
+  'PGF = CF': {
+    term: 'PGF = CF',
+    titleTh: 'สมดุลจีโอสโตรฟิก (Geostrophic Balance)',
+    descTh: 'ภาวะที่แรงความชันความกดอากาศ (PGF) สมดุลกับแรงคอริออลิส (CF) เกิดเมื่อไร้แรงเสียดทาน (kf = 0) และเส้นไอโซบาร์ตรงขนาน (r → ∞) ลมจึงพัดขนานไอโซบาร์'
+  },
+  ITCZ: {
+    term: 'ITCZ',
+    titleTh: 'ร่องความกดอากาศต่ำศูนย์สูตร (ร่องมรสุม)',
+    descTh: 'แนวที่ลมค้าจากซีกโลกเหนือและซีกโลกใต้พัดมาบรรจบกัน เกิดการยกตัวของอากาศร้อนชื้น ก่อเมฆฝนชุกและเลื่อนขึ้น–ลงตามฤดูกาล'
+  },
+  Aw: {
+    term: 'Aw',
+    titleTh: 'ภูมิอากาศแบบทุ่งหญ้าสะวันนาเขตร้อน',
+    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และมีฤดูแล้งชัดเจนในฤดูหนาว โดยมีเดือนที่ฝนตกน้อยกว่าเกณฑ์ 100 − (ฝนทั้งปี / 25) mm'
+  },
+  Af: {
+    term: 'Af',
+    titleTh: 'ภูมิอากาศแบบป่าฝนเขตร้อน',
+    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และฝนตกชุกตลอดทั้งปี โดยเดือนที่แล้งที่สุดมีปริมาณฝน ≥ 60 mm'
+  },
+  Am: {
+    term: 'Am',
+    titleTh: 'ภูมิอากาศแบบมรสุมเขตร้อน',
+    descTh: 'มีช่วงฝนแล้งสั้นๆ (เดือนแล้งสุด < 60 mm) แต่มีฝนรวมทั้งปีสูงมากจนเดือนแล้งสุดยัง ≥ 100 − (ฝนทั้งปี / 25) mm'
+  }
+};
 
 export function getActiveParamSubview(state = {}) {
   const mode = state.activeMode || 'mode1';
@@ -77,7 +120,7 @@ export function computeDynamicMechanismSummary(state = {}) {
     const snowMsg = oro.summitTempC <= 0 ? ' (มีหิมะ)' : '';
     return {
       titleTh: `ภูเขากั้นลม ${oro.mountainHeightKm.toFixed(1)} km & เงาฝน`,
-      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg}`
+      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg} • ลม ${oro.windSpeedMs} m/s เร่งฟลักซ์ความชื้นและอัตราฝน (${oro.rainRateMmHr.toFixed(1)} mm/h) โดยไม่เปลี่ยน Γd 9.8 / Γm 5.5 °C/km`
     };
   }
 
@@ -90,7 +133,7 @@ export function computeDynamicMechanismSummary(state = {}) {
     const zone = alt < 90 ? 'โฮโมสเฟียร์' : 'เฮเทอโรสเฟียร์';
     return {
       titleTh: `${lay.nameTh} (${alt.toFixed(0)} km • ${t.toFixed(0)}°C • ${pHpa} hPa)`,
-      bodyTh: `${lay.descTh} • โอโซน ${opts.ozonePct}% • เขตองค์ประกอบ${zone}`
+      bodyTh: `${lay.descTh} • เมโซพอส 80–85 km • โฮโมพอส / เทอร์โบพอส ~90 km • เขตองค์ประกอบ${zone}`
     };
   }
 
@@ -123,18 +166,22 @@ export function computeDynamicMechanismSummary(state = {}) {
       isobarCurvaturePct: state.isobarCurvaturePct ?? 0
     });
     const modeLabel = fs.altitudeMode === 'geostrophic'
-      ? (fs.isCurvedStorm
-          ? (fs.isNearGeostrophicStorm ? 'PGF ≈ CF (พายุหมุน)' : 'ลมเกรเดียนต์ (พายุหมุน)')
-          : ((fs.isobarCurvaturePct || 0) > 0 ? 'PGF = CF (ไอโซบาร์เริ่มโค้ง)' : 'PGF = CF (ลมจีโอสโตรฟิก)'))
+      ? 'PGF = CF (ลมจีโอสโตรฟิก)'
       : (fs.altitudeMode === 'upper' ? 'ลมระดับบน (Gradient Wind)' : 'ลมผิวพื้น (Guldberg–Mohn)');
     if (state.windHemiView === 'dual') {
       const isLow = fs.pressureCenterType === 'L';
-      if (fs.altitudeMode === 'geostrophic' && !fs.isCurvedStorm) {
+      if (fs.altitudeMode === 'geostrophic' || (fs.isStraightIsobars && fs.frictionCoeff <= 0.001)) {
         return {
           titleTh: 'เทียบ 2 ซีกโลก • ลมจีโอสโตรฟิก (PGF = CF)',
           bodyTh: isLow
-            ? 'ไอโซบาร์ตรงขนาน (L ด้านบน, H ด้านล่าง): PGF ชี้ขึ้นสมดุลกับ CF ชี้ลง — ซีกโลกเหนือลมพัดตรงไปทางตะวันออก (→) ซีกโลกใต้พัดไปทางตะวันตก (←)'
-            : 'ไอโซบาร์ตรงขนาน (H ด้านบน, L ด้านล่าง): PGF ชี้ลงสมดุลกับ CF ชี้ขึ้น — ซีกโลกเหนือลมพัดตรงไปทางตะวันตก (←) ซีกโลกใต้พัดไปทางตะวันออก (→)'
+            ? 'ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞, kf = 0): แรงสู่ศูนย์กลางและแรงเสียดทานเป็น 0 • ซีกโลกเหนือพัดไปตะวันออก (→) ซีกโลกใต้พัดไปตะวันตก (←)'
+            : 'ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞, kf = 0): แรงสู่ศูนย์กลางและแรงเสียดทานเป็น 0 • ซีกโลกเหนือพัดไปตะวันตก (←) ซีกโลกใต้พัดไปตะวันออก (→)'
+        };
+      }
+      if (fs.isStraightIsobars && fs.altitudeMode === 'surface' && fs.frictionCoeff > 0.001) {
+        return {
+          titleTh: 'เทียบ 2 ซีกโลก • ลมผิวพื้น (ไอโซบาร์ตรงขนาน)',
+          bodyTh: `ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞ → Fc = 0) แต่มีแรงเสียดทานผิวพื้น (kf = ${fs.frictionCoeff.toFixed(2)}) ทำให้ลมพัดเฉียงตัดข้ามไอโซบาร์เข้าหาความกดต่ำ ${fs.crossIsobarDeg}°`
         };
       }
       return {
@@ -148,11 +195,13 @@ export function computeDynamicMechanismSummary(state = {}) {
     let flowDesc = '';
     if (fs.isEquatorial) {
       flowDesc = `ไหลตรง${fs.pressureCenterType === 'L' ? 'เข้าสู่ L' : 'ออกจาก H'} ตามแนว PGF (ไม่หมุนเพราะไร้แรง CF)`;
-    } else if (fs.altitudeMode === 'geostrophic' && !fs.isCurvedStorm) {
+    } else if (fs.altitudeMode === 'geostrophic' || (fs.isStraightIsobars && fs.frictionCoeff <= 0.001)) {
       const dirTxt = (fs.pressureCenterType === 'L')
         ? (fs.isNorth ? 'ตะวันออก (→)' : 'ตะวันตก (←)')
         : (fs.isNorth ? 'ตะวันตก (←)' : 'ตะวันออก (→)');
-      flowDesc = `ลมพัดขนานเส้นไอโซบาร์ตรงไปทาง${dirTxt}`;
+      flowDesc = `kf = 0 และความโค้ง 0% (r → ∞) → Fc = 0 ลมพัดตรงขนานไอโซบาร์ไปทาง${dirTxt}`;
+    } else if (fs.isStraightIsobars && fs.altitudeMode === 'surface' && fs.frictionCoeff > 0.001) {
+      flowDesc = `ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞ → Fc = 0) แต่มีแรงเสียดทานผิวพื้น (kf = ${fs.frictionCoeff.toFixed(2)}) ลมพัดเฉียงตัดไอโซบาร์ ${fs.crossIsobarDeg}° เข้าหา L`;
     } else {
       const stormTag = fs.isNearGeostrophicStorm ? ' (PGF ≈ CF หมุนเป็นพายุ!)' : '';
       flowDesc = `หมุน${fs.rotationSense === 'CCW' ? 'ทวนเข็ม' : 'ตามเข็ม'}${stormTag}`;
@@ -165,13 +214,13 @@ export function computeDynamicMechanismSummary(state = {}) {
 
   if (sub === '3A') {
     const om = state.omegaScale !== undefined ? Number(state.omegaScale) : (state.rotatingEarth === false ? 0 : 1);
-    const itcz = computeITCZLatitude(mIdx, state.axialTiltDeg ?? 23.5);
+    const itcz = computeITCZLatitude(mIdx, 23.5);
     const b = getCellBoundaries(om, itcz);
     return {
       titleTh: b.rotating ? `การหมุนเวียน 3 เซลล์ (${mName} • Ω = ${om.toFixed(1)}×)` : 'แบบจำลองเซลล์เดี่ยว (Ω = 0× โลกไม่หมุน)',
       bodyTh: b.rotating
         ? `ITCZ ${Math.abs(itcz).toFixed(1)}°${itcz >= 0 ? 'N' : 'S'} • ขอบแฮดลีย์ ${b.latHadley.toFixed(0)}° • แนวปะทะขั้วโลก ${b.latPolar.toFixed(0)}° • กระแสลมกรดพัด W→E บนชั้นบน`
-        : 'เมื่อไม่มีแรงคอริออลิส อากาศยกตัวที่ศูนย์สูตรไหลตรงขึ้นบนไปจมตัวที่ขั้วโลกเพียงเซลล์เดียว ไม่มีเจ็ตสตรีม'
+        : 'เมื่อไม่มีแรงคอริออลิส อากาศยกตัวที่ศูนย์สูตรไหลตรงขึ้นบนไปจมตัวที่ขั้วโลกเพียงเซลล์เดียว ไม่มีกระแสลมกรด'
     };
   }
 
@@ -239,9 +288,10 @@ export function computeDynamicMechanismSummary(state = {}) {
 
   if (sub === '4B') {
     const enso = computeENSOState(state.oniIndex ?? 0);
+    const tiltM = enso.westThermoclineM - enso.eastThermoclineM;
     return {
-      titleTh: `${enso.nameTh} (ลมค้า ${Math.round(enso.tradeWindStrength * 100)}% → ONI ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)} °C)`,
-      bodyTh: `ลมค้า → เทอร์โมไคลน์ตะวันตก ${enso.westThermoclineM} m / ตะวันออก ${enso.eastThermoclineM} m → ${enso.thaiRainImpactTh}`
+      titleTh: `${enso.nameTh} (ลมค้า ${Math.round(enso.tradeWindStrength * 100)}% ⇄ ONI ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)} °C)`,
+      bodyTh: `กลไกบเยอร์กเนส: ลมค้าและ ONI ซิงก์สองทาง • เทอร์โมไคลน์ตะวันตก ${enso.westThermoclineM} m / ตะวันออก ${enso.eastThermoclineM} m (Δลึก ${tiltM} m) • ${enso.thaiRainImpactTh}`
     };
   }
 
@@ -292,9 +342,9 @@ export const DISCOVERY_SCENARIOS = [
     id: 'ozone-layer',
     mode: 'mode1',
     subView: '1C',
-    titleTh: 'สำรวจชั้นโอโซนและรอยต่อ 90 km',
-    subtitleTh: 'อุณหภูมิกลับตัวสูงขึ้นในสตราโตสเฟียร์',
-    mechanismTh: 'โอโซนที่ความสูง 20–35 km ดูดกลืนรังสี UV ทำให้อุณหภูมิสูงขึ้นจนถึงสตราโตพอส ส่วนที่ 90 km เป็นรอยต่อโฮโมสเฟียร์–เฮเทอโรสเฟียร์',
+    titleTh: 'สำรวจชั้นโอโซน เมโซพอส และโฮโมพอส',
+    subtitleTh: 'อุณหภูมิกลับตัวในสตราโตสเฟียร์ • รอยต่อ 80–85 และ ~90 km',
+    mechanismTh: 'โอโซนที่ 20–35 km ดูดกลืน UV ทำให้อุณหภูมิสูงขึ้นจนถึงสตราโตพอส ส่วนเมโซพอสอยู่ที่ 80–85 km และโฮโมพอส / เทอร์โบพอสอยู่ที่ ~90 km',
     statePatch: { probeAltKm: 28 }
   },
   {

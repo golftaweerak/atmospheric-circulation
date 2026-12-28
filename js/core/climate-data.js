@@ -1,6 +1,6 @@
 /**
  * Climate Zones (Latitude & Köppen A/B/C/D/E/H) & Thai Station Climographs
- * Zero DOM / Canvas imports — IPST Earth Science ว30162 Ch. 8.
+ * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
 export function getLatitudeZones(axialTiltDeg = 23.5) {
@@ -174,15 +174,38 @@ export const THAI_CLIMOGRAPHS = {
   }
 };
 
+/**
+ * Classifies tropical Köppen climate code (Af / Am / Aw) from 12-month data:
+ *   Af: P_dry >= 60 mm
+ *   Am: P_dry < 60 mm and P_dry >= 100 - P_ann / 25
+ *   Aw: P_dry < 100 - P_ann / 25
+ */
+export function classifyTropicalKoppen(months = []) {
+  if (!Array.isArray(months) || months.length === 0) {
+    return { koppen: 'Aw', minTempC: 0, annualRainMm: 0, driestMonthMm: 0, amThresholdMm: 100 };
+  }
+  const annualRainMm = months.reduce((sum, x) => sum + Number(x.rainMm || 0), 0);
+  const driestMonthMm = Math.min(...months.map((x) => Number(x.rainMm || 0)));
+  const minTempC = Math.min(...months.map((x) => Number(x.tempC || 0)));
+  const amThresholdMm = Number((100 - annualRainMm / 25).toFixed(2));
+  let koppen = 'Aw';
+  if (driestMonthMm >= 60) koppen = 'Af';
+  else if (driestMonthMm >= amThresholdMm) koppen = 'Am';
+  return { koppen, minTempC, annualRainMm, driestMonthMm, amThresholdMm };
+}
+
 export function getStationClimograph(id = 'chiang-mai') {
   const st = THAI_CLIMOGRAPHS[id] || THAI_CLIMOGRAPHS['chiang-mai'];
-  const annualRainMm = st.months.reduce((sum, x) => sum + x.rainMm, 0);
+  const cls = classifyTropicalKoppen(st.months);
   const avgTempC = st.months.reduce((sum, x) => sum + x.tempC, 0) / st.months.length;
   const maxRainMonth = st.months.reduce((best, cur) => (cur.rainMm > best.rainMm ? cur : best), st.months[0]);
   const dryMonthsCount = st.months.filter((x) => x.rainMm < 60).length;
   return {
     ...st,
-    annualRainMm,
+    annualRainMm: cls.annualRainMm,
+    driestMonthMm: cls.driestMonthMm,
+    amThresholdMm: cls.amThresholdMm,
+    verifiedKoppen: cls.koppen,
     avgTempC: Number(avgTempC.toFixed(1)),
     maxRainMonth,
     dryMonthsCount

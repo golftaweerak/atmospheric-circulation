@@ -22,9 +22,9 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=19';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=19';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=19';
+} from '../core/physics-circulation3d.js?v=31';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=31';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=31';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -443,7 +443,8 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   const showClouds = state.layers?.showGlobeClouds3D !== false;
   const omegaScale = state.omegaScale !== undefined ? clamp(Number(state.omegaScale), 0, 3.0) : (state.rotatingEarth === false ? 0 : 1);
   const monthIdx = ((Number(state.monthIndex ?? 5) % 12) + 12) % 12;
-  const tiltDeg = clamp(state.axialTiltDeg ?? 23.5, 0, 30);
+  // Decouple Mode 3A seasonal ITCZ from Mode 1A's zero-tilt thought experiment so changing month always moves ITCZ!
+  const tiltDeg = 23.5;
   const itczLat = computeITCZLatitude(monthIdx, tiltDeg);
   const bounds = getCellBoundaries(omegaScale, itczLat);
 
@@ -469,7 +470,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     sunDir: [0.68, 0.36, 0.64],
     ambient: isDark ? 0.34 : 0.48,
     beltMode: 3,
-    beltAlpha: 0.36,
+    beltAlpha: 0.56,
     itczLatDeg: itczLat,
     latHadleyDeg: bounds.latHadley,
     latPolarDeg: bounds.latPolar,
@@ -535,6 +536,25 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
         }
       );
     }
+    // Crisp dashed golden-amber ITCZ curve over the front hemisphere (always clearly above clouds!)
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = isDark ? '#fbbf24' : '#d97706';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    let penItcz = false;
+    for (let lon = -180; lon <= 180; lon += 4) {
+      const pi = rw3A.projectLatLon(itczLat, lon, 1.024);
+      if (pi.z >= -0.01) {
+        if (!penItcz) { ctx.moveTo(pi.sx, pi.sy); penItcz = true; }
+        else ctx.lineTo(pi.sx, pi.sy);
+      } else {
+        penItcz = false;
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+
     // Full-rim unbreakable 3-cell arches + rising/sinking convection columns
     const rimRes = drawMeridionalCells3D(ctx, cx, cy, R, rAtm, yaw, pitch, bounds, isDark, 'front', labelQueue, timeSec, { showClouds, showSec });
     if (bounds.rotating && pitch > -45 && pitch < 52) {
@@ -561,7 +581,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     labelQueue.push({
       sx: Math.max(rect.x + 56, cx - Math.cos(itczTh) * (rAtm + 18)),
       sy: cy - Math.sin(itczTh) * (rAtm + 18),
-      text: `ITCZ ${Math.abs(itczLat).toFixed(0)}°${itczLat >= 0 ? 'N' : 'S'}`,
+      text: `ITCZ ${Math.abs(itczLat).toFixed(1)}°${itczLat >= 0 ? 'N' : 'S'}`,
       opts: { color: isDark ? pal.itcz : '#b45309', fontSize: 9.2, weight: '700', align: 'right', priority: 1 }
     });
     labelQueue.push({
@@ -574,11 +594,11 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     });
     if (showSec && !isShort) {
       const leg = (showSurf && showUpper)
-        ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E)'
+        ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & กระแสลมกรด (W→E)'
         : (showSurf
             ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ปิดลมชั้นบน'
             : (showUpper
-                ? 'ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E) • ปิดลมชั้นล่าง'
+                ? 'ส้ม/ม่วง: ลมชั้นบน & กระแสลมกรด (W→E) • ปิดลมชั้นล่าง'
                 : `${bounds.latHadley.toFixed(0)}° ละติจูดม้า (H) • ${bounds.latPolar.toFixed(0)}° แนวปะทะขั้วโลก (L)`));
       const rightAlignLeg = rect.w >= 760;
       labelQueue.push({
@@ -968,11 +988,11 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   });
   if (showSec && !isShort) {
     const leg = (showSurf && showUpper)
-      ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E)'
+      ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ส้ม/ม่วง: ลมชั้นบน & กระแสลมกรด (W→E)'
       : (showSurf
           ? 'เขียว: ลมชั้นล่าง (ผิวพื้น) • ปิดลมชั้นบน'
           : (showUpper
-              ? 'ส้ม/ม่วง: ลมชั้นบน & เจ็ตสตรีม (W→E) • ปิดลมชั้นล่าง'
+              ? 'ส้ม/ม่วง: ลมชั้นบน & กระแสลมกรด (W→E) • ปิดลมชั้นล่าง'
               : `${bounds.latHadley.toFixed(0)}° ละติจูดม้า (H) • ${bounds.latPolar.toFixed(0)}° แนวปะทะขั้วโลก (L)`));
     const rightAlignLeg = rect.w >= 760;
     labelQueue.push({

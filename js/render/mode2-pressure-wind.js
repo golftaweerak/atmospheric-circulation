@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=19';
-import { clamp } from '../core/physics-radiation.js?v=19';
+} from '../core/physics-wind.js?v=31';
+import { clamp } from '../core/physics-radiation.js?v=31';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,7 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=19';
+} from './canvas-labels.js?v=31';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
@@ -707,11 +707,25 @@ function renderGeostrophicParallel2B(ctx, box, fs, dt, isDark, pal, showIso, sho
     let hy = 0;
     let tx = 0;
     let ty = 0;
+    const isSurfaceStraight = fs.altitudeMode === 'surface' && fs.frictionCoeff > 0.001;
     if (fs.isEquatorial) {
       hx = x0 + lane * bw;
       hy = pgfY < 0 ? y1 - f * bh : y0 + f * bh;
       tx = hx;
       ty = hy - pgfY * 22;
+    } else if (isSurfaceStraight) {
+      const crossRad = (fs.crossIsobarDeg * Math.PI) / 180;
+      const wdx = windDirX * Math.cos(crossRad);
+      const wdy = pgfY * Math.sin(crossRad);
+      const travelLen = (compact ? 26 : 36);
+      const seedX = x0 + (0.08 + ((i * 0.6180339887) % 1) * 0.84) * bw;
+      const seedY = y0 + (0.14 + lane * 0.72) * bh;
+      const span = Math.min(bw, bh) * 0.72;
+      const drift = (f - 0.5) * span;
+      hx = clamp(seedX + wdx * drift, x0 + 10, x1 - 10);
+      hy = clamp(seedY + wdy * drift, y0 + 10, y1 - 10);
+      tx = hx - wdx * travelLen;
+      ty = hy - wdy * travelLen;
     } else {
       const yBase = y0 + (0.12 + lane * 0.76) * bh;
       const tH = windDirX > 0 ? f : (1 - f);
@@ -765,24 +779,42 @@ function renderGeostrophicParallel2B(ctx, box, fs, dt, isDark, pal, showIso, sho
       labelQueue.push({ sx: midX + 14, sy: midY + pgfY * vLen * 0.55, text: 'ลมตรงตาม PGF (ไร้ CF)', opts: { color: pal.accent, fontSize: 9.0, align: 'left', priority: 1 } });
     } else {
       const cfCol = isDark ? '#38bdf8' : '#0284c7';
-      drawArrow2D(ctx, midX, midY, midX, midY + pgfY * vLen, '#ef4444', 2.4, null, 7.5);
-      drawArrow2D(ctx, midX, midY, midX, midY - pgfY * vLen, cfCol, 2.4, null, 7.5);
-      drawArrow2D(ctx, midX, midY, midX + windDirX * (vLen * 1.15), midY, pal.accent, 2.7, null, 8.5);
-      labelQueue.push({ sx: midX + 12, sy: midY + pgfY * (vLen * 0.85), text: 'PGF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, align: 'left', priority: 1 } });
-      labelQueue.push({ sx: midX + 12, sy: midY - pgfY * (vLen * 0.85), text: 'CF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, align: 'left', priority: 1 } });
-      labelQueue.push({
-        sx: midX + windDirX * (vLen * 0.65),
-        sy: midY - 14,
-        text: compact ? 'ลม' : (curvePct > 0 ? 'ลมโค้งตามไอโซบาร์' : 'ลมจีโอสโตรฟิก'),
-        opts: { color: pal.accent, fontSize: compact ? 8.6 : 9.6, weight: '600', priority: 1 }
-      });
-      if (!compact) {
+      const isSurfaceStraight = fs.altitudeMode === 'surface' && fs.frictionCoeff > 0.001;
+      if (isSurfaceStraight) {
+        const crossRad = (fs.crossIsobarDeg * Math.PI) / 180;
+        const wdx = windDirX * Math.cos(crossRad);
+        const wdy = pgfY * Math.sin(crossRad);
+        const cfMag = Math.max(0.25, Math.cos(crossRad)) * vLen;
+        const cfDx = fs.isNorth ? -wdy : wdy;
+        const cfDy = fs.isNorth ? wdx : -wdx;
+        const frLen = Math.max(0.18, Math.sin(crossRad)) * vLen;
+        drawArrow2D(ctx, midX, midY, midX, midY + pgfY * vLen, '#ef4444', 2.4, null, 7.5);
+        drawArrow2D(ctx, midX, midY, midX + cfDx * cfMag, midY + cfDy * cfMag, cfCol, 2.2, null, 7.0);
+        drawArrow2D(ctx, midX, midY, midX - wdx * frLen, midY - wdy * frLen, '#f59e0b', 2.0, null, 6.5);
+        drawArrow2D(ctx, midX, midY, midX + wdx * (vLen * 1.1), midY + wdy * (vLen * 1.1), pal.accent, 2.6, null, 8.0);
+        labelQueue.push({ sx: midX + 10, sy: midY + pgfY * (vLen * 0.85), text: 'PGF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, align: 'left', priority: 1 } });
+        labelQueue.push({ sx: midX + cfDx * (cfMag * 0.9), sy: midY + cfDy * (cfMag * 0.9) - 10, text: 'CF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, priority: 1 } });
+        labelQueue.push({ sx: midX + wdx * (vLen * 0.72), sy: midY + wdy * (vLen * 0.72) - 14, text: compact ? 'ลมผิวพื้น' : `ลมเฉียง ${fs.crossIsobarDeg}°`, opts: { color: pal.accent, fontSize: compact ? 8.6 : 9.4, weight: '600', priority: 1 } });
+      } else {
+        drawArrow2D(ctx, midX, midY, midX, midY + pgfY * vLen, '#ef4444', 2.4, null, 7.5);
+        drawArrow2D(ctx, midX, midY, midX, midY - pgfY * vLen, cfCol, 2.4, null, 7.5);
+        drawArrow2D(ctx, midX, midY, midX + windDirX * (vLen * 1.15), midY, pal.accent, 2.7, null, 8.5);
+        labelQueue.push({ sx: midX + 12, sy: midY + pgfY * (vLen * 0.85), text: 'PGF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, align: 'left', priority: 1 } });
+        labelQueue.push({ sx: midX + 12, sy: midY - pgfY * (vLen * 0.85), text: 'CF', opts: { tier: 'primary', fontSize: compact ? 8.6 : 9.6, align: 'left', priority: 1 } });
         labelQueue.push({
-          sx: midX - 18,
-          sy: midY - 16,
-          text: curvePct > 0 ? `ไอโซบาร์เริ่มโค้ง (${curvePct}%)` : 'PGF = CF (แรงลัพธ์ = 0)',
-          opts: { color: isDark ? '#fbbf24' : '#b45309', fontSize: 10.0, weight: '700', align: 'right', priority: 1 }
+          sx: midX + windDirX * (vLen * 0.65),
+          sy: midY - 14,
+          text: compact ? 'ลม' : 'ลมจีโอสโตรฟิก',
+          opts: { color: pal.accent, fontSize: compact ? 8.6 : 9.6, weight: '600', priority: 1 }
         });
+        if (!compact) {
+          labelQueue.push({
+            sx: midX - 18,
+            sy: midY - 16,
+            text: 'PGF = CF (kf = 0, r → ∞, Fc = 0)',
+            opts: { color: isDark ? '#fbbf24' : '#b45309', fontSize: 9.8, weight: '700', align: 'right', priority: 1 }
+          });
+        }
       }
     }
   }
@@ -1114,11 +1146,11 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
   const dt = clamp(dtSec || 0, 0, 0.05);
   const isDual = state.windHemiView === 'dual';
   const isEqSingle = !isDual && Math.abs(state.latDeg ?? 15) < 2;
-  const curvePct = clamp(state.isobarCurvaturePct ?? 0, 0, 100);
-  const stormR = clamp(state.stormRadiusKm ?? 600, 180, 2200);
-  const isCurvedGeoStorm = state.altitudeMode === 'geostrophic' && !isEqSingle && curvePct >= 50;
+  const curvePct = state.altitudeMode === 'geostrophic' ? 0 : clamp(state.isobarCurvaturePct ?? 0, 0, 100);
+  const stormR = curvePct === 0 ? Infinity : clamp(state.stormRadiusKm ?? 600, 180, 2200);
+  const isStraight = state.altitudeMode === 'geostrophic' || curvePct === 0;
   const modeTxt = state.altitudeMode === 'geostrophic'
-    ? (isEqSingle ? 'ไร้แรง CF' : (isCurvedGeoStorm ? 'ลมเกรเดียนต์ (พายุหมุน)' : (curvePct > 0 ? 'PGF = CF (ไอโซบาร์โค้ง)' : 'PGF = CF')))
+    ? (isEqSingle ? 'ไร้แรง CF' : 'PGF = CF (ลมจีโอสโตรฟิก)')
     : (state.altitudeMode === 'upper' ? 'ลมระดับบน' : 'ลมผิวพื้น');
 
   if (isDual) {
@@ -1144,7 +1176,7 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     const stacked = rect.w < 430;
     const isLow = fsNH.pressureCenterType === 'L';
 
-    if (state.altitudeMode === 'geostrophic' && !isCurvedGeoStorm) {
+    if (isStraight) {
       const boxNH = stacked
         ? { x: rect.x + 8, y: rect.y + 32, w: rect.w - 16, h: Math.max(96, (rect.h - 52) * 0.48) }
         : { x: rect.x + 12, y: rect.y + 34, w: (rect.w - 32) * 0.5, h: rect.h - 46 };
@@ -1158,9 +1190,7 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
       labelQueue.push({
         sx: rect.x + rect.w * 0.5,
         sy: rect.y + 15,
-        text: curvePct > 0
-          ? `เทียบ 2 ซีกโลก • ${modeTxt} (${curvePct}%)`
-          : 'เทียบ 2 ซีกโลก • ลมจีโอสโตรฟิก (PGF = CF • ไอโซบาร์ตรงขนาน)',
+        text: `เทียบ 2 ซีกโลก • ${modeTxt} • ไอโซบาร์ตรงขนาน (r → ∞)`,
         opts: { tier: 'primary', fontSize: 10.4, priority: 1 }
       });
       return;
@@ -1209,11 +1239,11 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     isobarCurvaturePct: curvePct
   });
   const isLow = fs.pressureCenterType === 'L';
-  const modeTxtSingle = state.altitudeMode === 'geostrophic' && isCurvedGeoStorm && fs.isNearGeostrophicStorm
+  const modeTxtSingle = fs.isNearGeostrophicStorm
     ? 'PGF ≈ CF (พายุหมุน)'
     : modeTxt;
 
-  if (state.altitudeMode === 'geostrophic' && !isCurvedGeoStorm) {
+  if (isStraight) {
     const geoBox = {
       x: rect.x + 16,
       y: rect.y + 36,
@@ -1224,9 +1254,7 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     labelQueue.push({
       sx: rect.x + rect.w * 0.5,
       sy: rect.y + 16,
-      text: curvePct > 0
-        ? `${modeTxt} • ไอโซบาร์เริ่มโค้ง ${curvePct}% • ${fs.windSpeedMs} m/s`
-        : `ลมจีโอสโตรฟิก (${modeTxt}) • ไอโซบาร์ตรงขนาน • ${fs.windSpeedMs} m/s`,
+      text: `${modeTxt} • ไอโซบาร์ตรงขนาน (r → ∞, Fc = 0) • ${fs.windSpeedMs} m/s`,
       opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
     });
     return;

@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=19';
-import { clamp } from '../core/physics-radiation.js?v=19';
+} from '../core/physics-ocean-enso.js?v=31';
+import { clamp } from '../core/physics-radiation.js?v=31';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=19';
+} from './canvas-labels.js?v=31';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -843,7 +843,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
       opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
     });
     if (a.wind.visible) {
-      labelQueue.push({ sx: a.wind.sx, sy: Math.max(rect.y + 34, a.wind.sy), text: `ลม ${ek.windDirDeg.toFixed(0)}° (${ek.windSpeedMs} m/s)`, opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 1 } });
+      labelQueue.push({ sx: a.wind.sx, sy: Math.max(rect.y + 34, a.wind.sy), text: `${ek.windLabelTh} • ${ek.windSpeedMs} m/s`, opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 9.0, weight: '600', priority: 1 } });
     }
     if (!isNeutral && a.netEkman.visible) {
       labelQueue.push({ sx: a.netEkman.sx, sy: a.netEkman.sy, text: isUp ? 'ขนส่งเอ็กแมนสุทธิ 90° ออกฝั่ง' : 'ขนส่งเอ็กแมนสุทธิ 90° เข้าฝั่ง', opts: { color: pal.accent, fontSize: 8.8, weight: '600', priority: 1 } });
@@ -877,7 +877,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
   labelQueue.push({
     sx: Math.max(rect.x + 12, blk.pMid.x - 16),
     sy: Math.max(rect.y + 38, blk.pMid.y - 34),
-    text: `ลม ${ek.windDirDeg.toFixed(0)}° (${ek.windSpeedMs} m/s)`,
+    text: `${ek.windLabelTh} • ${ek.windSpeedMs} m/s`,
     opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 8.8, weight: '600', align: 'left', priority: 2 }
   });
   if (!isNeutral) {

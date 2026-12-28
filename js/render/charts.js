@@ -10,11 +10,11 @@ import {
   computeInsolationAtLatitude,
   computeSolarDeclinationDeg,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=19';
-import { getStationClimograph } from '../core/climate-data.js?v=19';
-import { computeWindForces } from '../core/physics-wind.js?v=19';
-import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=19';
-import { computeENSOState } from '../core/physics-ocean-enso.js?v=19';
+} from '../core/physics-radiation.js?v=31';
+import { getStationClimograph } from '../core/climate-data.js?v=31';
+import { computeWindForces } from '../core/physics-wind.js?v=31';
+import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=31';
+import { computeENSOState } from '../core/physics-ocean-enso.js?v=31';
 
 function setupHiDpiCanvas(canvas) {
   if (!canvas) return null;
@@ -184,6 +184,9 @@ export function drawClimographChart(canvas, stationId, isDark, activeMonthIdx = 
   ctx.fillStyle = isDark ? '#7dd3fc' : '#0369a1';
   ctx.textAlign = 'right';
   ctx.fillText('60mm', padL + pw - 2, y60 - 4);
+  ctx.fillStyle = isDark ? '#6ee7b7' : '#047857';
+  ctx.font = '600 9px Sarabun, sans-serif';
+  ctx.fillText(`ต่ำสุด ${st.driestMonthMm} mm → ${st.koppen}`, padL + pw - 2, padT + 8);
   ctx.textAlign = 'left';
   ctx.fillStyle = isDark ? '#fbbf24' : '#b45309';
   for (const t of [18, 22, 26, 30, 34]) ctx.fillText(`${t}°C`, padL + pw + 3, yTemp(t) + 3);
@@ -195,25 +198,26 @@ export function drawWindProfileChart(canvas, state, isDark) {
   const { ctx, w, h } = s;
   ctx.clearRect(0, 0, w, h);
 
-  const padL = 40, padR = 16, padT = 16, padB = 28;
+  const padL = 40, padR = 16, padT = 18, padB = 28;
   const pw = w - padL - padR, ph = h - padT - padB;
   drawAxes(ctx, padL, padT, pw, ph, isDark);
 
   const gradHpa = state.pressureGradHpa ?? 1.5;
   const radiusKm = state.stormRadiusKm ?? 600;
-  const curvePct = state.isobarCurvaturePct ?? 0;
+  const curvePct = state.altitudeMode === 'geostrophic' ? 0 : (state.isobarCurvaturePct ?? 0);
 
   const basePts = [];
   const curPts = [];
   let peak = 25;
-  for (let lat = -60; lat <= 60; lat += 5) {
+  for (let lat = -60; lat <= 60; lat += 2.5) {
     const fb = computeWindForces({
       pressureCenterType: state.pressureCenterType,
       pressureGradHpaPer100Km: gradHpa,
       latDeg: lat,
-      altitudeMode: 'upper',
+      altitudeMode: 'geostrophic',
       frictionCoeff: 0,
-      radiusKm
+      radiusKm,
+      isobarCurvaturePct: 0
     });
     const fc = computeWindForces({
       pressureCenterType: state.pressureCenterType,
@@ -224,7 +228,7 @@ export function drawWindProfileChart(canvas, state, isDark) {
       radiusKm,
       isobarCurvaturePct: curvePct
     });
-    if (lat !== 0) peak = Math.max(peak, fb.windSpeedMs, fc.windSpeedMs);
+    if (Math.abs(lat) >= 5) peak = Math.max(peak, fb.windSpeedMs, fc.windSpeedMs);
     basePts.push({ lat, v: fb.windSpeedMs });
     curPts.push({ lat, v: fc.windSpeedMs });
   }
@@ -232,7 +236,22 @@ export function drawWindProfileChart(canvas, state, isDark) {
   const xOf = (lat) => padL + ((lat + 60) / 120) * pw;
   const yOf = (spd) => padT + ph - (Math.min(maxSpd, Math.max(0, spd)) / maxSpd) * ph;
 
-  // Baseline frictionless upper-level curve (skip 0° discontinuity spike)
+  // Equatorial ±5° undefined geostrophic zone shaded band (f → 0)
+  const xBandL = xOf(-5);
+  const xBandR = xOf(5);
+  ctx.save();
+  ctx.fillStyle = isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(217, 119, 6, 0.15)';
+  ctx.fillRect(xBandL, padT, xBandR - xBandL, ph);
+  ctx.setLineDash([3, 3]);
+  ctx.strokeStyle = isDark ? 'rgba(251, 191, 36, 0.58)' : 'rgba(180, 83, 9, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(xBandL, padT); ctx.lineTo(xBandL, padT + ph);
+  ctx.moveTo(xBandR, padT); ctx.lineTo(xBandR, padT + ph);
+  ctx.stroke();
+  ctx.restore();
+
+  // Baseline frictionless geostrophic curve (stop at -5°, resume at +5°)
   ctx.save();
   ctx.setLineDash([4, 4]);
   ctx.strokeStyle = isDark ? 'rgba(148,163,184,0.60)' : 'rgba(51,65,85,0.68)';
@@ -240,24 +259,61 @@ export function drawWindProfileChart(canvas, state, isDark) {
   ctx.beginPath();
   let penB = false;
   for (const p of basePts) {
-    if (Math.abs(p.lat) < 3) { penB = false; continue; }
+    if (Math.abs(p.lat) < 5) { penB = false; continue; }
     if (!penB) { ctx.moveTo(xOf(p.lat), yOf(p.v)); penB = true; }
     else ctx.lineTo(xOf(p.lat), yOf(p.v));
   }
   ctx.stroke();
   ctx.restore();
 
-  // Current curve
+  // Current curve (solid outside ±5°; dotted surface indicator inside ±5°)
   ctx.strokeStyle = isDark ? '#34d399' : '#059669';
   ctx.lineWidth = 2.3;
   ctx.beginPath();
   let penC = false;
   for (const p of curPts) {
-    if (Math.abs(p.lat) < 3 && state.altitudeMode !== 'surface') { penC = false; continue; }
+    if (Math.abs(p.lat) < 5) { penC = false; continue; }
     if (!penC) { ctx.moveTo(xOf(p.lat), yOf(p.v)); penC = true; }
     else ctx.lineTo(xOf(p.lat), yOf(p.v));
   }
   ctx.stroke();
+
+  if (state.altitudeMode === 'surface') {
+    ctx.save();
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = isDark ? 'rgba(52, 211, 153, 0.70)' : 'rgba(5, 150, 105, 0.72)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    let penS = false;
+    for (const p of curPts) {
+      if (Math.abs(p.lat) > 5) { penS = false; continue; }
+      if (!penS) { ctx.moveTo(xOf(p.lat), yOf(p.v)); penS = true; }
+      else ctx.lineTo(xOf(p.lat), yOf(p.v));
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Clear annotation for the ±5° equatorial band
+  ctx.save();
+  const noteSize = w < 350 ? 8.0 : 8.8;
+  ctx.font = `600 ${noteSize}px Sarabun, sans-serif`;
+  ctx.textAlign = 'center';
+  const noteX = xOf(0);
+  const noteY1 = padT + 14;
+  const noteY2 = padT + 26;
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isDark ? 'rgba(6, 11, 25, 0.88)' : 'rgba(248, 250, 252, 0.90)';
+  ctx.fillStyle = isDark ? '#fcd34d' : '#92400e';
+  const line1 = 'เขตใกล้ศูนย์สูตร (±5°): f → 0';
+  const line2 = w < 350 ? 'จีโอสโตรฟิกไม่นิยาม' : 'สมดุลจีโอสโตรฟิกไม่นิยาม (ลมจริงพัดข้ามไอโซบาร์)';
+  ctx.strokeText(line1, noteX, noteY1);
+  ctx.fillText(line1, noteX, noteY1);
+  ctx.strokeText(line2, noteX, noteY2);
+  ctx.fillText(line2, noteX, noteY2);
+  ctx.restore();
 
   // Live latitude dot(s) — both hemispheres in dual comparison mode!
   const cLat = Math.max(-60, Math.min(60, Number(state.latDeg ?? 15)));
@@ -427,9 +483,12 @@ export function drawAtmosphereMiniChart(canvas, state, isDark) {
   const xOf = (t) => padL + ((Math.max(-100, Math.min(200, t)) + 100) / 300) * pw;
   const yOf = (km) => padT + ph - (km / 120) * ph;
 
+  // Mesopause band (80–85 km)
   ctx.save();
+  ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.14)' : 'rgba(2, 132, 199, 0.12)';
+  ctx.fillRect(padL, yOf(85), pw, yOf(80) - yOf(85));
   ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = isDark ? 'rgba(251,191,36,0.65)' : 'rgba(180,83,9,0.72)';
+  ctx.strokeStyle = isDark ? 'rgba(251,191,36,0.70)' : 'rgba(180,83,9,0.78)';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(padL, yOf(90));
@@ -457,11 +516,22 @@ export function drawAtmosphereMiniChart(canvas, state, isDark) {
   ctx.arc(xOf(pT), yOf(pKm), 4, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = isDark ? '#94a3b8' : '#334155';
-  ctx.font = '500 9.5px Sarabun, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = isDark ? '#fbbf24' : '#b45309';
-  ctx.fillText('90 km', padL + 4, yOf(90) - 4);
+  const haloCol = isDark ? 'rgba(9, 17, 30, 0.92)' : 'rgba(255, 255, 255, 0.95)';
+  const drawChartNote = (txt, x, y, fill) => {
+    ctx.save();
+    ctx.font = '600 9.0px Sarabun, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = haloCol;
+    ctx.strokeText(txt, x, y);
+    ctx.fillStyle = fill;
+    ctx.fillText(txt, x, y);
+    ctx.restore();
+  };
+  drawChartNote('โฮโมพอส / เทอร์โบพอส (~90 km)', padL + pw - 4, yOf(90) - 4, isDark ? '#fbbf24' : '#b45309');
+  drawChartNote('เมโซพอส (80–85 km)', padL + pw - 4, yOf(80) + 10, isDark ? '#7dd3fc' : '#0369a1');
   ctx.fillStyle = isDark ? '#94a3b8' : '#334155';
   ctx.textAlign = 'right';
   for (const km of [0, 30, 60, 90, 120]) ctx.fillText(`${km}km`, padL - 4, yOf(km) + 3);
