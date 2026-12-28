@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=31">
+  <link rel="stylesheet" href="./styles/main.css?v=32">
 </head>
 
 <body class="ac-stage-view">
@@ -320,17 +320,17 @@
               <button type="button" class="ac-term-btn" data-term="PGF = CF" aria-label="คำอธิบาย PGF = CF">?</button>
             </div>
             <p id="acGeoLockNote" class="ac-lock-note" hidden></p>
+            <div class="ac-seg" role="group" aria-label="มุมมองซีกโลก">
+              <button type="button" class="ac-seg-btn is-active" data-hemi-view="nh">ซีกเหนือ</button>
+              <button type="button" class="ac-seg-btn" data-hemi-view="sh">ซีกใต้</button>
+              <button type="button" class="ac-seg-btn" data-hemi-view="dual">เทียบ 2 ซีก</button>
+            </div>
             <div class="ac-field">
               <div class="ac-field-head"><label for="slWindLat">ละติจูด (คอริออลิส)</label><span class="ac-val" id="slWindLatVal">15°N</span></div>
               <input type="range" id="slWindLat" min="-60" max="60" step="1" value="15">
             </div>
             <details class="ac-more-details ac-advanced-details" data-adv-subview="2B">
-              <summary><span class="ac-adv-summary-label">+ ปัจจัยเพิ่มเติม (<span class="ac-adv-total">5</span>)</span><span class="ac-adv-badge" hidden></span></summary>
-              <div class="ac-seg">
-                <button type="button" class="ac-seg-btn is-active" data-hemi-view="nh">ซีกเหนือ</button>
-                <button type="button" class="ac-seg-btn" data-hemi-view="sh">ซีกใต้</button>
-                <button type="button" class="ac-seg-btn" data-hemi-view="dual">เทียบ 2 ซีก</button>
-              </div>
+              <summary><span class="ac-adv-summary-label">+ ปัจจัยเพิ่มเติม (<span class="ac-adv-total">4</span>)</span><span class="ac-adv-badge" hidden></span></summary>
               <div class="ac-field">
                 <div class="ac-field-head"><label for="slPGrad">ความชันความกดอากาศ (hPa/100km)</label><span class="ac-val" id="slPGradVal">1.5</span></div>
                 <input type="range" id="slPGrad" min="0.5" max="4.0" step="0.1" value="1.5">
@@ -719,7 +719,7 @@
                 <rect x="14" y="4" width="4" height="16" fill="currentColor" stroke="none"></rect>
               </svg>
             </button>
-            <button type="button" class="ac-dock-btn" id="acSpeedBtn" title="ความเร็วแอนิเมชัน">1×</button>
+            <button type="button" class="ac-dock-btn" id="acSpeedBtn" title="ความเร็วแอนิเมชัน">เร็ว 1×</button>
             <span class="ac-dock-status" id="acDockStatus" aria-live="polite">หยุดนิ่ง</span>
             <button type="button" class="ac-dock-btn ac-quick-toggle" id="acQuickToggleBtn" aria-expanded="false" aria-controls="controlSidebar" title="เปิดแผงปัจจัยเพิ่มเติม / ปรับค่าทั้งหมด">ปรับค่าทั้งหมด</button>
             <button type="button" class="ac-dock-btn" id="acResetBtn" aria-label="รีเซ็ตค่าเริ่มต้น">รีเซ็ต</button>
@@ -846,7 +846,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=31';
+    import { initAtmosphericApp } from './js/app.js?v=32';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

@@ -12,10 +12,10 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=31';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=31';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=31';
-import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=31';
+} from './physics-radiation.js?v=32';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=32';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=32';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=32';
 
 export const GLOSSARY_TERMS = {
   ONI: {
