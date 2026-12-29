@@ -216,7 +216,8 @@ a:focus-visible {
 .ac-ekman-controls[hidden],
 .ac-switch-row[hidden],
 .ac-chip-btn[hidden],
-.ac-viewmode-pill[hidden] {
+.ac-viewmode-pill[hidden],
+.ac-seg[hidden] {
   display: none !important;
 }
 

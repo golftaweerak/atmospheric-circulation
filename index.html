@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=43">
+  <link rel="stylesheet" href="./styles/main.css?v=44">
 </head>
 
 <body class="ac-stage-view">
@@ -419,7 +419,7 @@
           <!-- 4A: Global Ocean Gyres (3D Orbit Globe / 2D Map) -->
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4A" hidden>
             <h3 class="ac-card-title">กระแสน้ำมหาสมุทรโลก</h3>
-            <div class="ac-seg">
+            <div class="ac-seg" hidden aria-hidden="true">
               <button type="button" class="ac-seg-btn is-active" data-m4a-proj="globe3d" aria-pressed="true">ลูกโลก 3 มิติ</button>
               <button type="button" class="ac-seg-btn" data-m4a-proj="map2d" aria-pressed="false">แผนที่ 2 มิติ</button>
             </div>
@@ -871,7 +871,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=43';
+    import { initAtmosphericApp } from './js/app.js?v=44';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>
