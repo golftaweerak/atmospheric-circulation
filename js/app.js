@@ -6,18 +6,18 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=36';
-import { getStationClimograph } from './core/climate-data.js?v=36';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=36';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=36';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=36';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=36';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=36';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=36';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=36';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=36';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=36';
-import { renderLiveCharts } from './render/charts.js?v=36';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=37';
+import { getStationClimograph } from './core/climate-data.js?v=37';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=37';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=37';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=37';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=37';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=37';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=37';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=37';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=37';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=37';
+import { renderLiveCharts } from './render/charts.js?v=37';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
