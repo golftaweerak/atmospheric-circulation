@@ -6,22 +6,33 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=32';
-import { getStationClimograph } from './core/climate-data.js?v=32';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=32';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=32';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=32';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=32';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=32';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=32';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=32';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=32';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=32';
-import { renderLiveCharts } from './render/charts.js?v=32';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=33';
+import { getStationClimograph } from './core/climate-data.js?v=33';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=33';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=33';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=33';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=33';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=33';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=33';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=33';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=33';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=33';
+import { renderLiveCharts } from './render/charts.js?v=33';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
+import {
+  registerLabMissions,
+  recordMissionComplete,
+  markMissionAssisted,
+  clearMissionAssisted,
+  isMissionAssisted,
+  recordSimInteract,
+  bindSimInteractListeners
+} from '../share/sim-gamification.js?v=10';
+
+const LAB_KEY = 'atmospheric-circulation';
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
@@ -203,6 +214,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   let showAllParams = false;
   try { showAllParams = localStorage.getItem(SHOW_ALL_PARAMS_KEY) === '1'; } catch { /* ignore */ }
   const validMissionIds = new Set(LAB_MISSIONS.map((m) => m.id));
+  const assistedDoneMissions = new Set();
   let completedMissions = new Set();
   try {
     const raw = JSON.parse(localStorage.getItem(MISSIONS_DONE_KEY) || '[]');
@@ -240,6 +252,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     defaultOpenDesktop: true,
     currentLab: 'atmospheric-circulation'
   });
+  registerLabMissions(LAB_KEY, LAB_MISSIONS.length);
+  bindSimInteractListeners(LAB_KEY);
   syncThemeColorMeta();
 
   document.getElementById('ggColorModeBtn')?.addEventListener('click', () => {
@@ -545,6 +559,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     missionAttemptCount = 0;
     missionHintViewed = false;
     missionSolveRevealed = false;
+    clearMissionAssisted(LAB_KEY, mission.id);
     applyMissionPatch(mission.startPatch);
     autoExpandAdvancedForPatch(mission.subView, mission.startPatch);
     if (mission.mode === 'mode1') state.mode1SubView = mission.subView;
@@ -613,10 +628,16 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const idx = LAB_MISSIONS.findIndex((m) => m.id === mission.id);
       nextBtn.hidden = !isComplete || idx < 0 || idx >= LAB_MISSIONS.length - 1;
     }
-    if (isComplete && !completedMissions.has(mission.id)) {
-      completedMissions.add(mission.id);
-      saveMissionsDone();
-      renderMissionList();
+    if (isComplete) {
+      const solvedBySelf = !isMissionAssisted(LAB_KEY, mission.id);
+      if (!completedMissions.has(mission.id) || (solvedBySelf && assistedDoneMissions.has(mission.id))) {
+        if (solvedBySelf) assistedDoneMissions.delete(mission.id);
+        else assistedDoneMissions.add(mission.id);
+        completedMissions.add(mission.id);
+        saveMissionsDone();
+        renderMissionList();
+        recordMissionComplete(LAB_KEY, mission.id, { solvedBySelf });
+      }
     }
   }
 
@@ -695,7 +716,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else stopLoop();
   }
 
-  document.getElementById('acPlayBtn')?.addEventListener('click', () => setPlaying(!state.playing));
+  document.getElementById('acPlayBtn')?.addEventListener('click', () => {
+    const willPlay = !state.playing;
+    setPlaying(willPlay);
+    if (willPlay) recordSimInteract(LAB_KEY, 'run');
+  });
   document.getElementById('acSpeedBtn')?.addEventListener('click', (e) => {
     state.speedIdx = (state.speedIdx + 1) % SPEEDS.length;
     e.currentTarget.textContent = `${SPEEDS[state.speedIdx]}×`;
@@ -760,6 +785,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const speedBtn = document.getElementById('acSpeedBtn');
     if (speedBtn) speedBtn.textContent = `เร็ว ${SPEEDS[state.speedIdx]}×`;
     activeMissionId = null;
+    clearMissionAssisted(LAB_KEY);
     if (missionHud) missionHud.hidden = true;
     renderMissionList();
     setMechBarOpen(!userClosedMech && window.innerWidth >= 1100 && window.innerHeight > 540);
@@ -780,6 +806,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   });
   document.getElementById('acMissionHudCloseBtn')?.addEventListener('click', () => {
     activeMissionId = null;
+    clearMissionAssisted(LAB_KEY);
     if (missionHud) missionHud.hidden = true;
     renderMissionList();
     setMechBarOpen(!userClosedMech && window.innerWidth >= 1100 && window.innerHeight > 540);
@@ -801,6 +828,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (!m) return;
     const curEval = evaluateMission(activeMissionId, state);
     if (!curEval?.isComplete && !canUnlockMissionSolve({ attempts: missionAttemptCount, hintViewed: missionHintViewed })) return;
+    if (!curEval?.isComplete) markMissionAssisted(LAB_KEY, m.id);
     missionSolveRevealed = true;
     applyMissionPatch(m.solvePatch);
     autoExpandAdvancedForPatch(m.subView, m.solvePatch);
@@ -826,6 +854,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (idx >= 0 && idx < LAB_MISSIONS.length - 1) startMission(LAB_MISSIONS[idx + 1].id);
   });
   document.getElementById('acMissionResetBtn')?.addEventListener('click', () => {
+    clearMissionAssisted(LAB_KEY);
+    assistedDoneMissions.clear();
     completedMissions.clear();
     saveMissionsDone();
     renderMissionList();

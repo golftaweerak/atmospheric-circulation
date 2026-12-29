@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v32';
+const CACHE_NAME = 'atmospheric-circulation-v33';
 
 const PRECACHE_URLS = [
   './',
@@ -23,6 +23,7 @@ const PRECACHE_URLS = [
   './js/app.js',
   './share/aurora-shell.css',
   './share/aurora-sidebar.js',
+  './share/sim-gamification.js',
   './share/sims-catalog.js',
   './share/canvas-labels.js',
   './share/vendor/three.module.min.js',

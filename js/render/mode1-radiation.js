@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=32';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=32';
+} from '../core/physics-radiation.js?v=33';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=33';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -30,8 +30,8 @@ import {
   drawWaveWaterBody,
   drawTreeDetailed,
   drawSunDisc
-} from './canvas-labels.js?v=32';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=32';
+} from './canvas-labels.js?v=33';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=33';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
