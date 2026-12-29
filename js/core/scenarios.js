@@ -12,31 +12,35 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=42';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=42';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=42';
-import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=42';
+} from './physics-radiation.js?v=43';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=43';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=43';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=43';
 
 export const GLOSSARY_TERMS = {
   ONI: {
     term: 'ONI',
     titleTh: 'ดัชนีนีโญมหาสมุทร (Oceanic Niño Index)',
-    descTh: 'ค่าเบี่ยงเบนอุณหภูมิผิวน้ำทะเลเฉลี่ย 3 เดือนบริเวณแปซิฟิกศูนย์สูตร (Niño 3.4) ≥ +0.5 °C คือเอลนีโญ และ ≤ −0.5 °C คือลานีญา'
+    descTh: 'ค่าเบี่ยงเบนอุณหภูมิผิวน้ำทะเลเฉลี่ย 3 เดือนบริเวณแปซิฟิกศูนย์สูตร (Niño 3.4) ≥ +0.5 °C คือเอลนีโญ และ ≤ −0.5 °C คือลานีญา',
+    formulaLatex: '\\mathrm{ONI} = \\overline{\\Delta \\mathrm{SST}}_{3\\text{-mo}}'
   },
   psu: {
     term: 'psu',
     titleTh: 'หน่วยความเค็มเชิงปฏิบัติ (Practical Salinity Unit)',
-    descTh: 'ระบุปริมาณเกลือละลายในน้ำทะเลเทียบเท่าน้ำหนักกรัมต่อกิโลกรัม (g/kg) โดยน้ำทะเลเฉลี่ยมีความเค็มประมาณ 35 psu'
+    descTh: 'ระบุปริมาณเกลือละลายในน้ำทะเลเทียบเท่าน้ำหนักกรัมต่อกิโลกรัม (g/kg) โดยน้ำทะเลเฉลี่ยมีความเค็มประมาณ 35 psu',
+    formulaLatex: '35\\ \\mathrm{psu} \\approx 35\\ \\mathrm{g/kg}'
   },
   Sv: {
     term: 'Sv',
     titleTh: 'สเวอร์ดรุป (Sverdrup)',
-    descTh: 'หน่วยวัดอัตราการไหลของกระแสน้ำมหาสมุทรขนาดใหญ่ โดย 1 Sv = 10⁶ m³/s (หนึ่งล้านลูกบาศก์เมตรต่อวินาที)'
+    descTh: 'หน่วยวัดอัตราการไหลของกระแสน้ำมหาสมุทรขนาดใหญ่ โดย 1 Sv = 10⁶ m³/s (หนึ่งล้านลูกบาศก์เมตรต่อวินาที)',
+    formulaLatex: '1\\ \\mathrm{Sv} = 10^6\\ \\mathrm{m^3/s}'
   },
   'PGF = CF': {
     term: 'PGF = CF',
     titleTh: 'สมดุลจีโอสโตรฟิก (Geostrophic Balance)',
-    descTh: 'ภาวะที่แรงความชันความกดอากาศ (PGF) สมดุลกับแรงคอริออลิส (CF) เกิดเมื่อไร้แรงเสียดทาน (kf = 0) และเส้นไอโซบาร์ตรงขนาน (r → ∞) ลมจึงพัดขนานไอโซบาร์'
+    descTh: 'ภาวะที่แรงความชันความกดอากาศ (PGF) สมดุลกับแรงคอริออลิส (CF) เกิดเมื่อไร้แรงเสียดทาน (kf = 0) และเส้นไอโซบาร์ตรงขนาน (r → ∞) ลมจึงพัดขนานไอโซบาร์',
+    formulaLatex: 'v_g = \\frac{1}{\\rho |f|}\\frac{|\\Delta P|}{\\Delta n}\\quad (k_f=0,\\ F_c=0)'
   },
   ITCZ: {
     term: 'ITCZ',
@@ -46,17 +50,20 @@ export const GLOSSARY_TERMS = {
   Aw: {
     term: 'Aw',
     titleTh: 'ภูมิอากาศแบบทุ่งหญ้าสะวันนาเขตร้อน',
-    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และมีฤดูแล้งชัดเจนในฤดูหนาว โดยมีเดือนที่ฝนตกน้อยกว่าเกณฑ์ 100 − (ฝนทั้งปี / 25) mm'
+    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และมีฤดูแล้งชัดเจนในฤดูหนาว โดยมีเดือนที่ฝนตกน้อยกว่าเกณฑ์ 100 − (ฝนทั้งปี / 25) mm',
+    formulaLatex: 'P_{\\min} < 100 - \\frac{P_{\\mathrm{yr}}}{25}\\ \\mathrm{mm}'
   },
   Af: {
     term: 'Af',
     titleTh: 'ภูมิอากาศแบบป่าฝนเขตร้อน',
-    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และฝนตกชุกตลอดทั้งปี โดยเดือนที่แล้งที่สุดมีปริมาณฝน ≥ 60 mm'
+    descTh: 'อุณหภูมิเฉลี่ยทุกเดือน ≥ 18 °C และฝนตกชุกตลอดทั้งปี โดยเดือนที่แล้งที่สุดมีปริมาณฝน ≥ 60 mm',
+    formulaLatex: 'P_{\\min} \\ge 60\\ \\mathrm{mm}'
   },
   Am: {
     term: 'Am',
     titleTh: 'ภูมิอากาศแบบมรสุมเขตร้อน',
-    descTh: 'มีช่วงฝนแล้งสั้นๆ (เดือนแล้งสุด < 60 mm) แต่มีฝนรวมทั้งปีสูงมากจนเดือนแล้งสุดยัง ≥ 100 − (ฝนทั้งปี / 25) mm'
+    descTh: 'มีช่วงฝนแล้งสั้นๆ (เดือนแล้งสุด < 60 mm) แต่มีฝนรวมทั้งปีสูงมากจนเดือนแล้งสุดยัง ≥ 100 − (ฝนทั้งปี / 25) mm',
+    formulaLatex: '100 - \\frac{P_{\\mathrm{yr}}}{25} \\le P_{\\min} < 60\\ \\mathrm{mm}'
   }
 };
 
@@ -86,7 +93,8 @@ export function computeDynamicMechanismSummary(state = {}) {
       : `แสงตั้งฉากที่ ${decLabel} • ณ ${latLbl} รับความเข้ม ${ins.noonFluxWm2.toFixed(0)} W/m² (ลำแสงกว้าง ${ins.beamWidthFactor.toFixed(1)}× • กลางวัน ${ins.daylightHours.toFixed(1)} ชม.)`;
     return {
       titleTh: `รังสีดวงอาทิตย์ (${mName} • แกน ${tilt.toFixed(1)}°)`,
-      bodyTh: body
+      bodyTh: body,
+      formulaLatex: 'I = I_0 \\cos\\theta,\\ \\delta = \\varepsilon\\sin\\theta'
     };
   }
 
@@ -103,7 +111,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     const iSurfAbs = Math.round(bud.surfaceAbsorbPct);
     return {
       titleTh: `อัลบีโด ${bud.surface.nameTh} (${(bud.surfaceAlbedo * 100).toFixed(0)}%) & สมดุลรังสี`,
-      bodyTh: `ผิวดูดกลืน ${bud.absorbedWm2} W/m² (${iSurfAbs}%) • สะท้อนผิว ${iSurfRef}% • เมฆ/อากาศสะท้อน ${iAtmRef}%`
+      bodyTh: `ผิวดูดกลืน ${bud.absorbedWm2} W/m² (${iSurfAbs}%) • สะท้อนผิว ${iSurfRef}% • เมฆ/อากาศสะท้อน ${iAtmRef}%`,
+      formulaLatex: `\\alpha = \\frac{E_{\\mathrm{สะท้อน}}}{E_{\\mathrm{ตกกระทบ}}} = ${bud.surfaceAlbedo.toFixed(2)},\\ I_{\\mathrm{abs}} = (1 - \\alpha)I_{\\mathrm{in}}`
     };
   }
 
@@ -120,7 +129,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     const snowMsg = oro.summitTempC <= 0 ? ' (มีหิมะ)' : '';
     return {
       titleTh: `ภูเขากั้นลม ${oro.mountainHeightKm.toFixed(1)} km & เงาฝน`,
-      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg} • ลม ${oro.windSpeedMs} m/s เร่งฟลักซ์ความชื้นและอัตราฝน (${oro.rainRateMmHr.toFixed(1)} mm/h) โดยไม่เปลี่ยน Γd 9.8 / Γm 5.5 °C/km`
+      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg} • ลม ${oro.windSpeedMs} m/s เร่งฟลักซ์ความชื้นและอัตราฝน (${oro.rainRateMmHr.toFixed(1)} mm/h) โดยไม่เปลี่ยน Γd 9.8 / Γm 5.5 °C/km`,
+      formulaLatex: '\\Gamma_d = 9.8,\\ \\Gamma_m = 5.5\\ ^\\circ\\mathrm{C/km}'
     };
   }
 
@@ -133,7 +143,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     const zone = alt < 90 ? 'โฮโมสเฟียร์' : 'เฮเทอโรสเฟียร์';
     return {
       titleTh: `${lay.nameTh} (${alt.toFixed(0)} km • ${t.toFixed(0)}°C • ${pHpa} hPa)`,
-      bodyTh: `${lay.descTh} • เมโซพอส 80–85 km • โฮโมพอส / เทอร์โบพอส ~90 km • เขตองค์ประกอบ${zone}`
+      bodyTh: `${lay.descTh} • เมโซพอส 80–85 km • โฮโมพอส / เทอร์โบพอส ~90 km • เขตองค์ประกอบ${zone}`,
+      formulaLatex: 'P(z) = P_0 e^{-z/H}\\ (H \\approx 7.6\\ \\mathrm{km})'
     };
   }
 
@@ -151,7 +162,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     });
     return {
       titleTh: info.titleTh,
-      bodyTh: info.stepsTh[info.stepsTh.length - 1] || info.stepsTh[0]
+      bodyTh: info.stepsTh[info.stepsTh.length - 1] || info.stepsTh[0],
+      formulaLatex: '\\Delta T > 0 \\implies \\vec{v}\\text{ พัดจาก }H \\to L'
     };
   }
 
@@ -175,20 +187,23 @@ export function computeDynamicMechanismSummary(state = {}) {
           titleTh: 'เทียบ 2 ซีกโลก • ลมจีโอสโตรฟิก (PGF = CF)',
           bodyTh: isLow
             ? 'ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞, kf = 0): แรงสู่ศูนย์กลางและแรงเสียดทานเป็น 0 • ซีกโลกเหนือพัดไปตะวันออก (→) ซีกโลกใต้พัดไปตะวันตก (←)'
-            : 'ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞, kf = 0): แรงสู่ศูนย์กลางและแรงเสียดทานเป็น 0 • ซีกโลกเหนือพัดไปตะวันตก (←) ซีกโลกใต้พัดไปตะวันออก (→)'
+            : 'ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞, kf = 0): แรงสู่ศูนย์กลางและแรงเสียดทานเป็น 0 • ซีกโลกเหนือพัดไปตะวันตก (←) ซีกโลกใต้พัดไปตะวันออก (→)',
+          formulaLatex: '\\mathrm{PGF} = \\mathrm{CF},\\ k_f = 0,\\ F_c = 0'
         };
       }
       if (fs.isStraightIsobars && fs.altitudeMode === 'surface' && fs.frictionCoeff > 0.001) {
         return {
           titleTh: 'เทียบ 2 ซีกโลก • ลมผิวพื้น (ไอโซบาร์ตรงขนาน)',
-          bodyTh: `ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞ → Fc = 0) แต่มีแรงเสียดทานผิวพื้น (kf = ${fs.frictionCoeff.toFixed(2)}) ทำให้ลมพัดเฉียงตัดข้ามไอโซบาร์เข้าหาความกดต่ำ ${fs.crossIsobarDeg}°`
+          bodyTh: `ไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞ → Fc = 0) แต่มีแรงเสียดทานผิวพื้น (kf = ${fs.frictionCoeff.toFixed(2)}) ทำให้ลมพัดเฉียงตัดข้ามไอโซบาร์เข้าหาความกดต่ำ ${fs.crossIsobarDeg}°`,
+          formulaLatex: '\\vec{F}_{\\mathrm{PGF}} + \\vec{F}_{\\mathrm{CF}} + \\vec{F}_{\\mathrm{fric}} = 0'
         };
       }
       return {
         titleTh: `เทียบ 2 ซีกโลก • ${isLow ? 'หย่อม L (พายุหมุน)' : 'บริเวณ H'} • ${modeLabel}`,
         bodyTh: isLow
           ? 'ซีกโลกเหนือหมุนทวนเข็มนาฬิกา (CCW) • ซีกโลกใต้หมุนตามเข็มนาฬิกา (CW) — ทั้งสองซีกยกตัวก่อเมฆฝนเหมือนกัน'
-          : 'ซีกโลกเหนือหมุนตามเข็มนาฬิกา (CW) • ซีกโลกใต้หมุนทวนเข็มนาฬิกา (CCW) — อากาศจมตัวฟ้าโปร่งทั้งสองซีก'
+          : 'ซีกโลกเหนือหมุนตามเข็มนาฬิกา (CW) • ซีกโลกใต้หมุนทวนเข็มนาฬิกา (CCW) — อากาศจมตัวฟ้าโปร่งทั้งสองซีก',
+        formulaLatex: 'f = 2\\Omega\\sin\\phi,\\ F_c = \\frac{v^2}{r}'
       };
     }
     const hemi = fs.isEquatorial ? 'ศูนย์สูตร' : (fs.isNorth ? 'ซีกโลกเหนือ' : 'ซีกโลกใต้');
@@ -206,9 +221,17 @@ export function computeDynamicMechanismSummary(state = {}) {
       const stormTag = fs.isNearGeostrophicStorm ? ' (PGF ≈ CF หมุนเป็นพายุ!)' : '';
       flowDesc = `หมุน${fs.rotationSense === 'CCW' ? 'ทวนเข็ม' : 'ตามเข็ม'}${stormTag}`;
     }
+    const formula2B = fs.altitudeMode === 'geostrophic'
+      ? 'v_g = \\frac{1}{2\\Omega\\rho\\sin\\varphi}\\left|\\frac{\\partial P}{\\partial n}\\right|,\\ F_c = 2m\\Omega v\\sin\\varphi'
+      : (fs.altitudeMode === 'upper'
+          ? '|\\mathrm{PGF} - \\mathrm{CF}| = \\frac{v^2}{r},\\ f = 2\\Omega\\sin\\varphi'
+          : (fs.isStraightIsobars
+              ? '\\vec{F}_{\\mathrm{PGF}} + \\vec{F}_c + \\vec{F}_f = \\vec{0},\\ \\vec{F}_{\\mathrm{PGF}} = -\\frac{1}{\\rho}\\nabla P'
+              : '\\vec{F}_{\\mathrm{PGF}} + \\vec{F}_c + \\vec{F}_f = \\vec{F}_{\\mathrm{cent}},\\ \\vec{F}_{\\mathrm{PGF}} = -\\frac{1}{\\rho}\\nabla P'));
     return {
       titleTh: `${fs.pressureCenterType === 'L' ? 'หย่อม L' : 'บริเวณ H'} • ${modeLabel} (${hemi})`,
-      bodyTh: `${flowDesc} • มุมตัดไอโซบาร์ ${fs.crossIsobarDeg}° • ${fs.windSpeedMs} m/s • ${fs.weatherTh}`
+      bodyTh: `${flowDesc} • มุมตัดไอโซบาร์ ${fs.crossIsobarDeg}° • ${fs.windSpeedMs} m/s • ${fs.weatherTh}`,
+      formulaLatex: formula2B
     };
   }
 
@@ -220,7 +243,8 @@ export function computeDynamicMechanismSummary(state = {}) {
       titleTh: b.rotating ? `การหมุนเวียน 3 เซลล์ (${mName} • Ω = ${om.toFixed(1)}×)` : 'แบบจำลองเซลล์เดี่ยว (Ω = 0× โลกไม่หมุน)',
       bodyTh: b.rotating
         ? `ITCZ ${Math.abs(itcz).toFixed(1)}°${itcz >= 0 ? 'N' : 'S'} • ขอบแฮดลีย์ ${b.latHadley.toFixed(0)}° • แนวปะทะขั้วโลก ${b.latPolar.toFixed(0)}° • กระแสลมกรดพัด W→E บนชั้นบน`
-        : 'เมื่อไม่มีแรงคอริออลิส อากาศยกตัวที่ศูนย์สูตรไหลตรงขึ้นบนไปจมตัวที่ขั้วโลกเพียงเซลล์เดียว ไม่มีกระแสลมกรด'
+        : 'เมื่อไม่มีแรงคอริออลิส อากาศยกตัวที่ศูนย์สูตรไหลตรงขึ้นบนไปจมตัวที่ขั้วโลกเพียงเซลล์เดียว ไม่มีกระแสลมกรด',
+      formulaLatex: b.rotating ? `f = 2\\Omega\\sin\\varphi,\\ \\Omega = ${om.toFixed(1)}\\Omega_0` : '\\Omega = 0 \\implies f = 0'
     };
   }
 
@@ -230,24 +254,28 @@ export function computeDynamicMechanismSummary(state = {}) {
     if (mIdx === 6) {
       return {
         titleTh: `มรสุมเอเชีย–ไทย (${mName}: ฝนทิ้งช่วง • ${Math.round(mStr * 100)}%)`,
-        bodyTh: 'ร่องมรสุม (NW→SE) เลื่อนขึ้นเหนือผ่านจีนตอนใต้ ทำให้ไทยตอนบนฝนทิ้งช่วง ขณะที่ด้านรับลมอันดามันยังมีฝนชุก'
+        bodyTh: 'ร่องมรสุม (NW→SE) เลื่อนขึ้นเหนือผ่านจีนตอนใต้ ทำให้ไทยตอนบนฝนทิ้งช่วง ขณะที่ด้านรับลมอันดามันยังมีฝนชุก',
+        formulaLatex: '\\mathrm{ITCZ} > 22^\\circ\\mathrm{N}'
       };
     }
     if (mc.regime === 'SW') {
       return {
         titleTh: `มรสุมตะวันตกเฉียงใต้ (${mName} • กำลัง ${Math.round(mStr * 100)}%)`,
-        bodyTh: 'หย่อม L เหนืออินเดียตอนบนดูดลมชื้นจากมหาสมุทรอินเดียผ่านอันดามันเข้าไทย ลู่เข้าสู่ร่องมรสุมแนว NW→SE'
+        bodyTh: 'หย่อม L เหนืออินเดียตอนบนดูดลมชื้นจากมหาสมุทรอินเดียผ่านอันดามันเข้าไทย ลู่เข้าสู่ร่องมรสุมแนว NW→SE',
+        formulaLatex: 'P_{\\mathrm{land}} < P_{\\mathrm{ocean}} \\implies \\mathrm{SW}'
       };
     }
     if (mc.regime === 'NE') {
       return {
         titleTh: `มรสุมตะวันออกเฉียงเหนือ (${mName} • กำลัง ${Math.round(mStr * 100)}%)`,
-        bodyTh: 'ความกดอากาศสูง H จากจีนแผ่ลงมาทำให้ไทยตอนบนหนาวแห้ง และรับความชื้นเหนืออ่าวไทยตกหนักที่ภาคใต้ฝั่งตะวันออก'
+        bodyTh: 'ความกดอากาศสูง H จากจีนแผ่ลงมาทำให้ไทยตอนบนหนาวแห้ง และรับความชื้นเหนืออ่าวไทยตกหนักที่ภาคใต้ฝั่งตะวันออก',
+        formulaLatex: 'P_{\\mathrm{land}} > P_{\\mathrm{ocean}} \\implies \\mathrm{NE}'
       };
     }
     return {
       titleTh: `ช่วงเปลี่ยนฤดูมรสุม (${mName})`,
-      bodyTh: 'ดวงอาทิตย์ตั้งฉากใกล้ประเทศไทย ความกดอากาศสลับทิศ เกิดลมอ่อนพัดเข้าแผ่นดินและพายุฤดูร้อน'
+      bodyTh: 'ดวงอาทิตย์ตั้งฉากใกล้ประเทศไทย ความกดอากาศสลับทิศ เกิดลมอ่อนพัดเข้าแผ่นดินและพายุฤดูร้อน',
+      formulaLatex: '\\Delta P \\approx 0'
     };
   }
 
@@ -260,7 +288,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     });
     return {
       titleTh: `เอ็กแมน: ${ek.regime === 'upwelling' ? 'น้ำผุด' : (ek.regime === 'downwelling' ? 'น้ำจม' : (Math.abs(ek.latDeg) < 2 ? 'เส้นศูนย์สูตร 0°' : 'ขนานฝั่ง'))} (ลม ${ek.windSpeedMs} m/s)`,
-      bodyTh: ek.labelTh
+      bodyTh: ek.labelTh,
+      formulaLatex: 'M_E = \\frac{\\tau}{f} = \\frac{\\tau}{2\\Omega\\sin\\varphi}\\ (\\pm 45^\\circ\\text{ ผิวหน้า},\\ \\pm 90^\\circ\\text{ สุทธิ})'
     };
   }
 
@@ -270,7 +299,8 @@ export function computeDynamicMechanismSummary(state = {}) {
       titleTh: `วงจรกระแสน้ำไจร์โลก (ลม ${state.gyreWindPct ?? 100}% • Ω = ${om.toFixed(1)}×)`,
       bodyTh: om <= 0.1
         ? 'เมื่อ Ω ≈ 0 ไร้แรงคอริออลิสจึงไม่เกิดวงจรไจร์หมุนวนตาม–ทวนเข็มนาฬิกา'
-        : 'ซีกโลกเหนือหมุนตามเข็มนาฬิกา ซีกโลกใต้ทวนเข็ม • ปรับกำลังลมหรือ Ω เพื่อสังเกตความเร็วกระแสน้ำ'
+        : 'ซีกโลกเหนือหมุนตามเข็มนาฬิกา ซีกโลกใต้ทวนเข็ม • ปรับกำลังลมหรือ Ω เพื่อสังเกตความเร็วกระแสน้ำ',
+      formulaLatex: '\\vec{F}_{\\mathrm{CF}} = -2m(\\vec{\\Omega}\\times\\vec{v})'
     };
   }
 
@@ -282,7 +312,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     });
     return {
       titleTh: `สายพานน้ำลึกโลก • ${thc.amocTransportSv} Sv (${thc.regimeTh})`,
-      bodyTh: thc.summaryTh
+      bodyTh: thc.summaryTh,
+      formulaLatex: `\\rho(T,S),\\ Q_{\\mathrm{AMOC}} = ${thc.amocTransportSv}\\ \\mathrm{Sv}`
     };
   }
 
@@ -291,7 +322,8 @@ export function computeDynamicMechanismSummary(state = {}) {
     const tiltM = enso.westThermoclineM - enso.eastThermoclineM;
     return {
       titleTh: `${enso.nameTh} (ลมค้า ${Math.round(enso.tradeWindStrength * 100)}% ⇄ ONI ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)} °C)`,
-      bodyTh: `กลไกบเยอร์กเนส: ลมค้าและ ONI ซิงก์สองทาง • เทอร์โมไคลน์ตะวันตก ${enso.westThermoclineM} m / ตะวันออก ${enso.eastThermoclineM} m (Δลึก ${tiltM} m) • ${enso.thaiRainImpactTh}`
+      bodyTh: `กลไกบเยอร์กเนส: ลมค้าและ ONI ซิงก์สองทาง • เทอร์โมไคลน์ตะวันตก ${enso.westThermoclineM} m / ตะวันออก ${enso.eastThermoclineM} m (Δลึก ${tiltM} m) • ${enso.thaiRainImpactTh}`,
+      formulaLatex: `\\Delta z_{\\mathrm{th}} = ${tiltM}\\ \\mathrm{m},\\ \\mathrm{ONI} = ${enso.oniIndex >= 0 ? '+' : ''}${enso.oniIndex.toFixed(1)}^\\circ\\mathrm{C}`
     };
   }
 

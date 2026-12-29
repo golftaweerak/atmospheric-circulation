@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=42';
-import { clamp } from '../core/physics-radiation.js?v=42';
+} from '../core/physics-ocean-enso.js?v=43';
+import { clamp } from '../core/physics-radiation.js?v=43';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=42';
+} from './canvas-labels.js?v=43';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -1856,8 +1856,8 @@ function renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts,
   });
   if (!isShort) {
     labelQueue.push({
-      sx: cx,
-      sy: rect.y + rect.h - 12,
+      sx: rect.x + rect.w * 0.5,
+      sy: rect.y + 30,
       text: `ส้มแดง: น้ำอุ่นเค็มผิวพื้น • น้ำเงินคราม: น้ำเย็นเค็มระดับลึก • ${thc.summaryTh}`,
       opts: { tier: 'secondary', fontSize: 8.8, priority: 1 }
     });

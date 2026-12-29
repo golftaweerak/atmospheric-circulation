@@ -39,9 +39,9 @@ import {
 } from '../../share/realworld/diorama-core.js?v=10';
 
 export const SLIM_VECTOR_SPEC = Object.freeze({
-  shaftRadius: 0.022,
-  headRadius: 0.060,
-  headLength: 0.19
+  shaftRadius: 0.013,
+  headRadius: 0.038,
+  headLength: 0.145
 });
 
 const _vecUp = new THREE.Vector3(0, 1, 0);
@@ -809,7 +809,7 @@ function buildBasinRig() {
   group.add(cornerPosts);
 
   const parcel = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.068, 2),
+    new THREE.IcosahedronGeometry(0.052, 2),
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x0284c7, emissiveIntensity: 0.40, roughness: 0.25 })
   );
   group.add(parcel);

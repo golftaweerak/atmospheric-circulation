@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=42">
+  <link rel="stylesheet" href="./styles/main.css?v=43">
 </head>
 
 <body class="ac-stage-view">
@@ -152,7 +152,7 @@
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="1A">
             <h3 class="ac-card-title">โลกเอียงแกน &amp; เขตภูมิอากาศ</h3>
             <div class="ac-field">
-              <div class="ac-field-head"><label for="slMonth">เดือน (มุมเอียงแสงอาทิตย์)</label><span class="ac-val" id="slMonthVal">มิ.ย.</span></div>
+              <div class="ac-field-head"><label for="slMonth">เดือน (มุมเอียงแสงอาทิตย์ <span data-latex="\delta">δ</span>)</label><span class="ac-val" id="slMonthVal">มิ.ย.</span></div>
               <input type="range" id="slMonth" min="0" max="11" step="1" value="5">
             </div>
             <div class="ac-field">
@@ -201,7 +201,7 @@
                 <input type="range" id="slAerosol" min="0" max="100" step="1" value="10">
               </div>
               <div class="ac-field">
-                <div class="ac-field-head"><label for="slCustomAlbedo">ปรับค่าอัลบีโดเอง</label><span class="ac-val" id="slCustomAlbedoVal">0.16</span></div>
+                <div class="ac-field-head"><label for="slCustomAlbedo">ปรับค่าอัลบีโดเอง (<span data-latex="\alpha">α</span>)</label><span class="ac-val" id="slCustomAlbedoVal">0.16</span></div>
                 <input type="range" id="slCustomAlbedo" min="0.05" max="0.90" step="0.01" value="0.16">
               </div>
               <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1B">รีเซ็ตมุมกล้อง 3 มิติ</button>
@@ -226,7 +226,7 @@
                 <input type="range" id="slBaseTemp" min="10" max="40" step="1" value="30">
               </div>
               <div class="ac-field">
-                <div class="ac-field-head"><label for="slWindSpeed">ความเร็วลมปะทะเขา<small class="ac-subnote">ส่งผลต่อฟลักซ์ความชื้นและอัตราฝน (mm/h) เท่านั้น ไม่เปลี่ยน Γd (9.8) / Γm (5.5 °C/km)</small></label><span class="ac-val" id="slWindSpeedVal">10 m/s</span></div>
+                <div class="ac-field-head"><label for="slWindSpeed">ความเร็วลมปะทะเขา<small class="ac-subnote">ส่งผลต่อฟลักซ์ความชื้นและอัตราฝน (mm/h) เท่านั้น ไม่เปลี่ยน <span data-latex="\Gamma_d = 9.8">Γ<sub>d</sub> = 9.8</span> / <span data-latex="\Gamma_m = 5.5\ ^\circ\mathrm{C/km}">Γ<sub>m</sub> = 5.5 °C/km</span></small></label><span class="ac-val" id="slWindSpeedVal">10 m/s</span></div>
                 <input type="range" id="slWindSpeed" min="2" max="25" step="1" value="10">
               </div>
               <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1D">รีเซ็ตมุมกล้อง 3 มิติ</button>
@@ -298,7 +298,7 @@
             </div>
             <div class="ac-wind-sub" data-wind-panel="monsoon" hidden>
               <div class="ac-field">
-                <div class="ac-field-head"><label for="slMonsoonDelta">ผลต่างอุณหภูมิบก−ทะเล (ΔT)</label><span class="ac-val" id="slMonsoonDeltaVal">+7°C</span></div>
+                <div class="ac-field-head"><label for="slMonsoonDelta">ผลต่างอุณหภูมิบก−ทะเล (<span data-latex="\Delta T">ΔT</span>)</label><span class="ac-val" id="slMonsoonDeltaVal">+7°C</span></div>
                 <input type="range" id="slMonsoonDelta" min="-20" max="14" step="1" value="7">
               </div>
               <div class="ac-seg">
@@ -319,7 +319,7 @@
             <div class="ac-seg">
               <button type="button" class="ac-seg-btn is-active" data-alt-mode="surface">ลมผิวพื้น</button>
               <button type="button" class="ac-seg-btn" data-alt-mode="upper">ลมระดับบน</button>
-              <button type="button" class="ac-seg-btn" data-alt-mode="geostrophic">PGF = CF</button>
+              <button type="button" class="ac-seg-btn" data-alt-mode="geostrophic"><span data-latex="\mathrm{PGF}=\mathrm{CF}">PGF = CF</span></button>
             </div>
             <div class="ac-field-head ac-inline-term-row">
               <span>ความหมายสมดุล</span>
@@ -342,15 +342,15 @@
                 <input type="range" id="slPGrad" min="0.5" max="4.0" step="0.1" value="1.5">
               </div>
               <div class="ac-field" id="acIsobarCurveField">
-                <div class="ac-field-head"><label for="slIsobarCurve">ความโค้งไอโซบาร์ (κ ∝ 1/r)</label><span class="ac-val" id="slIsobarCurveVal">33%</span></div>
+                <div class="ac-field-head"><label for="slIsobarCurve">ความโค้งไอโซบาร์ (<span data-latex="\kappa \propto 1/r">κ ∝ 1/r</span>)</label><span class="ac-val" id="slIsobarCurveVal">33%</span></div>
                 <input type="range" id="slIsobarCurve" min="0" max="100" step="1" value="33">
               </div>
               <div class="ac-field" id="acStormRadiusField">
-                <div class="ac-field-head"><label for="slStormRadius">รัศมีวงไอโซบาร์ (r)</label><span class="ac-val" id="slStormRadiusVal">600 km</span></div>
+                <div class="ac-field-head"><label for="slStormRadius">รัศมีวงไอโซบาร์ (<span data-latex="r">r</span>)</label><span class="ac-val" id="slStormRadiusVal">600 km</span></div>
                 <input type="range" id="slStormRadius" min="200" max="2000" step="50" value="600">
               </div>
               <div class="ac-field">
-                <div class="ac-field-head"><label for="slFriction">แรงเสียดทานผิวพื้น</label><span class="ac-val" id="slFrictionVal">0.35</span></div>
+                <div class="ac-field-head"><label for="slFriction">แรงเสียดทานผิวพื้น (<span data-latex="k_f">k<sub>f</sub></span>)</label><span class="ac-val" id="slFrictionVal">0.35</span></div>
                 <input type="range" id="slFriction" min="0" max="0.8" step="0.05" value="0.35">
               </div>
               <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2B">รีเซ็ตมุมกล้อง 3 มิติ</button>
@@ -361,7 +361,7 @@
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="3A" hidden>
             <h3 class="ac-card-title">ลูกโลก 3 มิติ &amp; 3 เซลล์</h3>
             <div class="ac-field">
-              <div class="ac-field-head"><label for="slOmegaScale">อัตราการหมุนของโลก (Ω)</label><span class="ac-val" id="slOmegaScaleVal">1.0×</span></div>
+              <div class="ac-field-head"><label for="slOmegaScale">อัตราการหมุนของโลก (<span data-latex="\Omega">Ω</span>)</label><span class="ac-val" id="slOmegaScaleVal">1.0×</span></div>
               <input type="range" id="slOmegaScale" min="0" max="3.0" step="0.1" value="1.0">
               <div class="ac-seg" style="margin-top:6px;">
                 <button type="button" class="ac-seg-btn" data-omega-preset="0" aria-pressed="false">ไม่หมุน 0×</button>
@@ -755,6 +755,7 @@
       <div class="ac-chart-grid">
         <article class="ac-chart-card">
           <h2>ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)</h2>
+          <div class="ac-chart-formula" data-latex="I_{\mathrm{noon}} = I_0 \cos(\phi - \delta)">I<sub>noon</sub> = I<sub>0</sub> cos(φ − δ)</div>
           <p>เส้นเขียว = เดือนปัจจุบัน • เส้นประ = วันวิษุวัต (เดคลิเนชัน 0°)</p>
           <canvas id="acChartInsolation" class="ac-chart-canvas" role="img" aria-label="ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)"></canvas>
         </article>
@@ -763,6 +764,7 @@
             <h2 id="acClimoATitle">แผนภูมิภูมิอากาศ: เชียงใหม่ (Aw)</h2>
             <button type="button" class="ac-term-btn" id="acClimoATermBtn" data-term="Aw" aria-label="คำอธิบายรหัสภูมิอากาศสถานี 1">?</button>
           </div>
+          <div class="ac-chart-formula" data-latex="\mathrm{Af}:\ P_{\min} \ge 60\ \mathrm{mm},\quad \mathrm{Am/Aw}:\ 100 - \frac{P_{\mathrm{yr}}}{25}">Af: P<sub>min</sub> ≥ 60 mm, Am/Aw: 100 − P<sub>yr</sub>/25</div>
           <p>แท่งฟ้า = ฝน (mm) • เส้นส้ม = อุณหภูมิ (°C) • เส้นประ 60 mm</p>
           <canvas id="acChartClimoA" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: เชียงใหม่ (Aw)"></canvas>
         </article>
@@ -771,21 +773,25 @@
             <h2 id="acClimoBTitle">แผนภูมิภูมิอากาศ: นครศรีธรรมราช (Af)</h2>
             <button type="button" class="ac-term-btn" id="acClimoBTermBtn" data-term="Af" aria-label="คำอธิบายรหัสภูมิอากาศสถานี 2">?</button>
           </div>
+          <div class="ac-chart-formula" data-latex="\mathrm{Af}:\ P_{\min} \ge 60\ \mathrm{mm},\quad \mathrm{Am/Aw}:\ 100 - \frac{P_{\mathrm{yr}}}{25}">Af: P<sub>min</sub> ≥ 60 mm, Am/Aw: 100 − P<sub>yr</sub>/25</div>
           <p id="acClimoBSub">ฝนชุกตลอดปี (มรสุม NE ผ่านอ่าวไทยตกหนัก พ.ย.–ธ.ค.)</p>
           <canvas id="acChartClimoB" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: นครศรีธรรมราช (Af)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)</h2>
+          <div class="ac-chart-formula" data-latex="P(z) = P_0 e^{-z/H}\quad (H \approx 7.6\ \mathrm{km})">P(z) = P<sub>0</sub> e<sup>−z/H</sup> (H ≈ 7.6 km)</div>
           <p>เมโซพอสอยู่ที่ 80–85 km • เส้นประสีเหลืองคือโฮโมพอส / เทอร์โบพอส (~90 km)</p>
           <canvas id="acChartAtmosphere" class="ac-chart-canvas" role="img" aria-label="โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>ความเร็วลมตามละติจูด (m/s)</h2>
+          <div class="ac-chart-formula" data-latex="v_g = \frac{1}{\rho |2\Omega\sin\phi|}\frac{|\Delta P|}{\Delta n}\quad (|\phi| \ge 5^\circ)">v<sub>g</sub> = (1 / (ρ|2Ω sinφ|)) |ΔP/Δn|</div>
           <p>เส้นเขียว = สภาวะปัจจุบัน • เส้นประ = ลมระดับบนไร้แรงเสียดทาน • แถบเหลือง = ±5°</p>
           <canvas id="acChartWind" class="ac-chart-canvas" role="img" aria-label="ความเร็วลมตามละติจูด (m/s)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>ความกดอากาศผิวพื้นตามละติจูด (hPa)</h2>
+          <div class="ac-chart-formula" data-latex="f = 2\Omega\sin\phi \implies L(0^\circ,60^\circ),\ H(30^\circ,90^\circ)">f = 2Ω sinφ ⇒ L(0°,60°), H(30°,90°)</div>
           <p id="acCircChartSub">เส้นน้ำเงิน = 3 เซลล์ • เส้นประ = โลกไม่หมุน (1 เซลล์)</p>
           <canvas id="acChartCirculation" class="ac-chart-canvas" role="img" aria-label="ความกดอากาศผิวพื้นตามละติจูด (hPa)"></canvas>
         </article>
@@ -794,6 +800,7 @@
             <h2>ความลึกเทอร์โมไคลน์แปซิฟิก (120°E → 80°W)</h2>
             <button type="button" class="ac-term-btn" data-term="ONI" aria-label="คำอธิบายดัชนี ONI">?</button>
           </div>
+          <div class="ac-chart-formula" data-latex="\Delta z_{\mathrm{th}} = z_{\mathrm{W}} - z_{\mathrm{E}}\quad (\mathrm{ONI})">Δz<sub>th</sub> = z<sub>W</sub> − z<sub>E</sub> (ONI)</div>
           <p>เส้นส้ม = ONI ปัจจุบัน • เส้นประ = สภาวะปกติ (Neutral)</p>
           <canvas id="acChartENSO" class="ac-chart-canvas" role="img" aria-label="ความลึกเทอร์โมไคลน์แปซิฟิก (120°E → 80°W)"></canvas>
         </article>
@@ -864,7 +871,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=42';
+    import { initAtmosphericApp } from './js/app.js?v=43';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

@@ -6,26 +6,31 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=42';
-import { getStationClimograph } from './core/climate-data.js?v=42';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=42';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=42';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=42';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=42';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=42';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=42';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=42';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=42';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=42';
-import { renderLiveCharts } from './render/charts.js?v=42';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=43';
+import { getStationClimograph } from './core/climate-data.js?v=43';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=43';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=43';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=43';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=43';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=43';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=43';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=43';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=43';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=43';
+import { renderLiveCharts } from './render/charts.js?v=43';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=42';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=42';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=42';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=43';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=43';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=43';
 import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
+import {
+  renderOfflineStaticMath,
+  renderOfflineMixedHtml,
+  renderOfflineTexToHtml
+} from '../share/math-core.js?v=10';
 import {
   registerLabMissions,
   recordMissionComplete,
@@ -198,6 +203,17 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   if (document.documentElement.getAttribute('data-theme') === 'night-vision') {
     document.documentElement.removeAttribute('data-theme');
   }
+  renderOfflineStaticMath(document);
+
+  const formatInlineLatex = (str) => String(str == null ? '' : str)
+    .replace(/\bPGF\s*=\s*CF\b/g, '$\\mathrm{PGF} = \\mathrm{CF}$')
+    .replace(/\bPGF\s*≈\s*CF\b/g, '$\\mathrm{PGF} \\approx \\mathrm{CF}$')
+    .replace(/\bkf\s*=\s*([0-9.]+)/g, '$k_f = $1$')
+    .replace(/\bFc\s*=\s*0\b/g, '$F_c = 0$')
+    .replace(/\br\s*→\s*∞/g, '$r \\to \\infty$')
+    .replace(/Γd\s*9\.8/g, '$\\Gamma_d = 9.8$')
+    .replace(/Γm\s*5\.5/g, '$\\Gamma_m = 5.5$')
+    .replace(/Ω\s*=\s*([0-9.]+)×/g, '$\\Omega = $1\\times$');
 
   const state = structuredClone(DEFAULT_STATE);
   Object.assign(state.layers, getDefaultLayerVisibility(window.innerWidth, window.innerHeight));
@@ -592,7 +608,13 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const titleEl = document.getElementById('acMechTitle');
     const bodyEl = document.getElementById('acMechBody');
     if (titleEl) titleEl.textContent = summary.titleTh;
-    if (bodyEl) bodyEl.textContent = summary.bodyTh;
+    if (bodyEl) {
+      const proseHtml = renderOfflineMixedHtml(formatInlineLatex(summary.bodyTh));
+      const fHtml = summary.formulaLatex
+        ? ` <span class="ac-mech-formula">${renderOfflineTexToHtml(summary.formulaLatex, false)}</span>`
+        : '';
+      bodyEl.innerHTML = `${proseHtml}${fHtml}`;
+    }
   }
 
   function syncShowAllParams(persist = false) {
@@ -723,7 +745,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else if (mission.mode === 'mode3') state.mode3SubView = mission.subView;
     else if (mission.mode === 'mode4') state.mode4SubView = mission.subView;
     if (mission.mode !== 'mode1' || mission.subView !== '1A') state.beamInsetExpanded = false;
-    if (missionHudHint) { missionHudHint.hidden = true; missionHudHint.textContent = mission.hintTh; }
+    if (missionHudHint) { missionHudHint.hidden = true; missionHudHint.innerHTML = renderOfflineMixedHtml(formatInlineLatex(mission.hintTh)); }
     if (missionHudExplain) { missionHudExplain.hidden = true; missionHudExplain.textContent = ''; }
     if (missionHudBody) missionHudBody.hidden = false;
     const tBtn = document.getElementById('acMissionHudToggleBtn');
@@ -764,9 +786,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     syncMissionSolveButton(isComplete);
     if (missionSolveRevealed && missionHudExplain && mission.solveExplanationTh) {
       missionHudExplain.hidden = false;
-      missionHudExplain.textContent = mission.solveExplanationTh;
+      missionHudExplain.innerHTML = renderOfflineMixedHtml(formatInlineLatex(mission.solveExplanationTh));
     }
-    if (goalEl) goalEl.textContent = mission.goalTh;
+    if (goalEl) goalEl.innerHTML = renderOfflineMixedHtml(formatInlineLatex(mission.goalTh));
     if (checksEl) {
       checksEl.innerHTML = criteria.map((c) => `
         <li class="ac-mission-check${c.passed ? ' is-pass' : ''}">
@@ -973,7 +995,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   document.getElementById('acMissionHintBtn')?.addEventListener('click', () => {
     if (!missionHudHint || !activeMissionId) return;
     const m = LAB_MISSIONS.find((x) => x.id === activeMissionId);
-    if (m) missionHudHint.textContent = m.hintTh;
+    if (m) missionHudHint.innerHTML = renderOfflineMixedHtml(formatInlineLatex(m.hintTh));
     missionHudHint.hidden = !missionHudHint.hidden;
     if (!missionHudHint.hidden) {
       missionHintViewed = true;
@@ -996,7 +1018,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     else if (m.mode === 'mode4') state.mode4SubView = m.subView;
     if (m.mode !== 'mode1' || m.subView !== '1A') state.beamInsetExpanded = false;
     if (missionHudExplain && m.solveExplanationTh) {
-      missionHudExplain.textContent = m.solveExplanationTh;
+      missionHudExplain.innerHTML = renderOfflineMixedHtml(formatInlineLatex(m.solveExplanationTh));
       missionHudExplain.hidden = false;
     }
     syncControlsFromState();
@@ -1563,7 +1585,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (geoNote) {
       geoNote.hidden = !isGeo;
       if (isGeo) {
-        geoNote.textContent = 'ล็อกอัตโนมัติในโหมด PGF = CF: ระดับบนไร้แรงเสียดทานผิวพื้น (kf = 0) และเส้นไอโซบาร์ตรงขนาน (ความโค้ง 0%, r → ∞) จึงไม่มีแรงสู่ศูนย์กลาง (Fc = v²/r = 0)';
+        geoNote.innerHTML = renderOfflineMixedHtml(
+          'ล็อกอัตโนมัติในโหมด $\\mathrm{PGF} = \\mathrm{CF}$: ระดับบนไร้แรงเสียดทานผิวพื้น ($k_f = 0$) และเส้นไอโซบาร์ตรงขนาน (ความโค้ง 0%, $r \\to \\infty$) จึงไม่มีแรงสู่ศูนย์กลาง ($F_c = \\frac{v^2}{r} = 0$)'
+        );
       }
     }
 
@@ -2576,7 +2600,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     activeTermBtn = trigger;
     termOpenedByHover = fromHover;
     trigger.setAttribute('aria-expanded', 'true');
-    termPop.innerHTML = `<strong>${entry.term} — ${entry.titleTh}</strong><p>${entry.descTh}</p>`;
+    const fTermHtml = entry.formulaLatex
+      ? `<div class="ac-term-formula">${renderOfflineTexToHtml(entry.formulaLatex, false)}</div>`
+      : '';
+    termPop.innerHTML = `<strong>${entry.term} — ${entry.titleTh}</strong><p>${renderOfflineMixedHtml(formatInlineLatex(entry.descTh))}</p>${fTermHtml}`;
     termPop.hidden = false;
     const tr = trigger.getBoundingClientRect();
     const pr = termPop.getBoundingClientRect();

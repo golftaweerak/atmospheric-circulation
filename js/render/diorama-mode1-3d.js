@@ -38,7 +38,7 @@ import {
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=42';
+} from '../core/physics-radiation.js?v=43';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);
@@ -95,9 +95,9 @@ function makeAsphaltRoadTexture() {
 
 // Slim scientific radiation vector spec (zero rigid mushroom pipes!)
 export const SLIM_VECTOR_SPEC_1B = Object.freeze({
-  shaftRadius: 0.022,
-  headRadius: 0.060,
-  headLength: 0.19
+  shaftRadius: 0.014,
+  headRadius: 0.040,
+  headLength: 0.15
 });
 
 const _rayUp = new THREE.Vector3(0, 1, 0);
