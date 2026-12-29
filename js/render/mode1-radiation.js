@@ -21,22 +21,23 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=39';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=39';
+} from '../core/physics-radiation.js?v=40';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=40';
 import {
   drawArrow2D,
   flushCleanLabels,
   getCleanLabelColors,
+  recordCanvasOverlayRect,
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed,
   drawLayeredBotanicalForest,
   drawSunDisc
-} from './canvas-labels.js?v=39';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=39';
+} from './canvas-labels.js?v=40';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=40';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
-import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=39';
+import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=40';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
@@ -1453,34 +1454,36 @@ function renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     });
     if (a.hit?.visible) {
       labelQueue.push({
-        sx: a.hit.sx + 10,
-        sy: clamp(a.hit.sy + 14, rect.y + 44, rect.y + rect.h - 38),
+        sx: a.hit.sx + 28,
+        sy: clamp(a.hit.sy + 68, rect.y + 68, rect.y + rect.h - 24),
         text: `ดูดกลืนผิว ${bud.absorbedWm2} W/m² (${iSurfAbs}%)`,
-        opts: { tier: 'primary', fontSize: 9.4, align: 'left', priority: 1 }
+        opts: { tier: 'primary', fontSize: 9.2, align: 'left', priority: 1, leaderFrom: { sx: a.hit.sx, sy: a.hit.sy } }
       });
     }
     if (a.reflectedTip?.visible) {
+      recordCanvasOverlayRect({ kind: 'arrow', x: a.reflectedTip.sx - 4, y: a.reflectedTip.sy - 4, w: 8, h: 8 });
       labelQueue.push({
-        sx: clamp(a.reflectedTip.sx, rect.x + 48, rect.x + rect.w - 48),
-        sy: clamp(a.reflectedTip.sy - 14, rect.y + 38, rect.y + rect.h - 52),
+        sx: clamp(a.reflectedTip.sx + 52, rect.x + 68, rect.x + rect.w - 64),
+        sy: clamp(a.reflectedTip.sy - 76, rect.y + 48, rect.y + rect.h - 56),
         text: `สะท้อนผิว ${iSurfRef}%`,
-        opts: { tier: 'primary', fontSize: 9.4, priority: 1 }
+        opts: { tier: 'primary', fontSize: 9.2, align: 'left', priority: 1 }
       });
     }
     if ((state.cloudCoverPct ?? 20) > 6 && a.cloudRefTip?.visible) {
+      recordCanvasOverlayRect({ kind: 'arrow', x: a.cloudRefTip.sx - 4, y: a.cloudRefTip.sy - 4, w: 8, h: 8 });
       labelQueue.push({
-        sx: clamp(a.cloudRefTip.sx, rect.x + 58, rect.x + rect.w - 58),
-        sy: clamp(a.cloudRefTip.sy - 10, rect.y + 34, rect.y + rect.h - 68),
+        sx: clamp(a.cloudRefTip.sx + 48, rect.x + 88, rect.x + rect.w - 76),
+        sy: clamp(a.cloudRefTip.sy - 26, rect.y + 48, rect.y + rect.h - 72),
         text: `สะท้อนเมฆ/อากาศ ${iAtmRef}%`,
-        opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
+        opts: { tier: 'secondary', fontSize: 8.8, align: 'left', priority: 2 }
       });
     }
     if (showSec && a.aerosolPos?.visible) {
       labelQueue.push({
-        sx: clamp(a.aerosolPos.sx, rect.x + 68, rect.x + rect.w - 68),
-        sy: clamp(a.aerosolPos.sy, rect.y + 42, rect.y + rect.h - 58),
+        sx: clamp(a.aerosolPos.sx - 80, rect.x + 28, rect.x + rect.w - 120),
+        sy: clamp(a.aerosolPos.sy - 66, rect.y + 52, rect.y + rect.h - 68),
         text: `ละอองลอย ${state.aerosolPct ?? 10}% • ดูดกลืนอากาศ ${iAtmAbs}%`,
-        opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
+        opts: { tier: 'secondary', fontSize: 8.8, align: 'left', priority: 2 }
       });
     }
     labelQueue.push({
@@ -1641,13 +1644,13 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     }
     let wwSy = a.windwardBase?.visible ? a.windwardBase.sy + 26 : rect.y + rect.h * 0.72;
     if (oro.hasCloud && a.lcl?.visible) {
-      const lclSy = clamp(a.lcl.sy - 14, rect.y + 38, rect.y + rect.h - 68);
-      if (wwSy - lclSy < 30 && wwSy >= lclSy) wwSy = Math.min(rect.y + rect.h - 20, lclSy + 34);
+      const lclSy = clamp(a.lcl.sy - 56, rect.y + 44, rect.y + rect.h - 74);
+      if (wwSy - lclSy < 34 && wwSy >= lclSy) wwSy = Math.min(rect.y + rect.h - 20, lclSy + 38);
       labelQueue.push({
-        sx: Math.max(rect.x + 12, a.lcl.sx),
+        sx: Math.max(rect.x + 12, a.lcl.sx - 18),
         sy: lclSy,
         text: `ระดับควบแน่น (LCL ${oro.lclKm.toFixed(1)} km)`,
-        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.1, align: 'left', weight: '600', priority: 1, leaderFrom: { sx: a.lcl.sx, sy: a.lcl.sy } }
+        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, align: 'left', weight: '600', priority: 1, leaderFrom: { sx: a.lcl.sx, sy: a.lcl.sy } }
       });
     }
     if (a.windwardBase?.visible) {
@@ -1668,10 +1671,10 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     }
     if (a.leeward?.visible) {
       labelQueue.push({
-        sx: Math.min(rect.x + rect.w - 14, a.leeward.sx),
-        sy: a.leeward.sy + 20,
+        sx: Math.min(rect.x + rect.w - 16, a.leeward.sx + 18),
+        sy: Math.max(rect.y + 48, a.leeward.sy - 86),
         text: `${oro.hasRainShadow ? 'เขตเงาฝน (ลมอุ่นแห้ง)' : 'ด้านหลังเขา'} ${oro.leewardTempC.toFixed(1)}°C • RH ${oro.leewardRhPct}%`,
-        opts: { color: oro.hasRainShadow ? (isDark ? '#fdba74' : '#9a3412') : pal.primary, fontSize: 9.4, weight: '600', priority: 1 }
+        opts: { color: oro.hasRainShadow ? (isDark ? '#fdba74' : '#9a3412') : pal.primary, fontSize: 9.2, weight: '600', priority: 1, leaderFrom: { sx: a.leeward.sx, sy: a.leeward.sy } }
       });
     }
     if (showSec && oro.hasCloud && oro.rainRateMmHr > 0.2 && a.rain?.visible) {
@@ -2117,6 +2120,18 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
       if (a.thermo?.visible) labelQueue.push({ sx: a.thermo.sx, sy: a.thermo.sy, text: 'เทอร์โมสเฟียร์', opts: { tier: 'secondary', fontSize: 8.6, align: 'right', priority: 2 } });
       if (a.ozone?.visible) labelQueue.push({ sx: a.ozone.sx, sy: a.ozone.sy, text: `ชั้นโอโซน ${ozonePct}%`, opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 8.6, align: 'left', priority: 2 } });
       if (a.homopause?.visible) labelQueue.push({ sx: a.homopause.sx, sy: a.homopause.sy - 8, text: 'โฮโมพอส (~90 km)', opts: { tier: 'primary', fontSize: 8.6, priority: 2 } });
+      if (Array.isArray(a.tTicks) && a.tTicks.length > 0) {
+        const tickY = clamp(Math.max(...a.tTicks.map((tk) => tk.sy)) + 10, rect.y + 54, rect.y + rect.h - 14);
+        for (const tk of a.tTicks) {
+          if (!tk.visible) continue;
+          labelQueue.push({
+            sx: clamp(tk.sx, rect.x + 28, rect.x + rect.w - 28),
+            sy: tickY,
+            text: tk.label,
+            opts: { tier: 'secondary', fontSize: 7.8, priority: 2 }
+          });
+        }
+      }
     }
     return;
   }

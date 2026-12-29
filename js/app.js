@@ -6,25 +6,25 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=39';
-import { getStationClimograph } from './core/climate-data.js?v=39';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=39';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=39';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=39';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=39';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=39';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=39';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=39';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=39';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=39';
-import { renderLiveCharts } from './render/charts.js?v=39';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=40';
+import { getStationClimograph } from './core/climate-data.js?v=40';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=40';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=40';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=40';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=40';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=40';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=40';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=40';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=40';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=40';
+import { renderLiveCharts } from './render/charts.js?v=40';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=39';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=39';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=39';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=40';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=40';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=40';
 import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
 import {
   registerLabMissions,
@@ -272,9 +272,13 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const b2d = document.getElementById('btnViewMode2D');
     const bRst = document.getElementById('btnResetCamActive');
     const dual = hasDualViewMode(state);
-    if (bar) bar.hidden = !dual;
+    // Single View-Mode Switcher: hide top #acViewModeBar whenever Mobile Quick Dock is visible!
+    const quickShowsSwitcher = Boolean(
+      quickWrap && !quickWrap.hidden && window.innerWidth < 1100 && state.activeMode !== 'charts'
+    );
+    if (bar) bar.hidden = !dual || quickShowsSwitcher;
     const is3d = !webglFallbackActive && state.viewMode !== 'diagram';
-    if (bRst) bRst.hidden = !is3d || !dual;
+    if (bRst) bRst.hidden = !is3d || !dual || quickShowsSwitcher;
     if (b3d) {
       b3d.disabled = webglFallbackActive;
       b3d.setAttribute('aria-disabled', String(webglFallbackActive));
@@ -539,6 +543,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   function drawFrame(dtSec = 0) {
     if (!canvas || !ctx || state.activeMode === 'charts') return;
+    resetCanvasOverlayRects();
     syncCanvasCursor();
     const m = getCachedMetrics();
     const targetW = Math.round(m.width * m.dpr);
@@ -1259,7 +1264,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       `<div class="ac-quick-slider"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><span class="ac-val" id="${id}Val">${readout}</span></div>`;
 
     const dualBtnRow = hasDualViewMode(state)
-      ? `<div class="ac-quick-row">${btn(!webglFallbackActive && state.viewMode !== 'diagram', 'data-q-view="3d"', '3 มิติ')}${btn(webglFallbackActive || state.viewMode === 'diagram', 'data-q-view="diagram"', 'Diagram 2 มิติ')}</div>`
+      ? `<div class="ac-quick-row">${btn(!webglFallbackActive && state.viewMode !== 'diagram', 'data-q-view="3d"', '3 มิติ')}${btn(webglFallbackActive || state.viewMode === 'diagram', 'data-q-view="diagram"', 'Diagram 2 มิติ')}${(!webglFallbackActive && state.viewMode !== 'diagram') ? '<button type="button" class="ac-quick-btn" data-q-resetcam="1" aria-label="รีเซ็ตมุมกล้อง 3 มิติ" title="รีเซ็ตมุมกล้อง 3 มิติ">รีเซ็ตมุมกล้อง</button>' : ''}</div>`
       : '';
     let html = '';
     if (sub === '1A') {
@@ -1456,6 +1461,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const vm = el.getAttribute('data-q-view');
       state.viewMode = (webglFallbackActive || vm === 'diagram') ? 'diagram' : '3d';
       state.mode4AProjection = state.viewMode === 'diagram' ? 'map2d' : 'globe3d';
+    });
+    onQClick('[data-q-resetcam]', () => {
+      const key = isOrbitActive();
+      if (key && ORBIT_CAMERAS[key]) Object.assign(camera3d, ORBIT_CAMERAS[key].def);
     });
     onQClick('[data-q-ekdir]', (el) => { state.ekmanWindDirDeg = Number(el.getAttribute('data-q-ekdir')); });
     onQClick('[data-q-m]', (el) => { state.monthIndex = Number(el.getAttribute('data-q-m')); });
@@ -2482,6 +2491,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     lastIsWide = isWide;
     setQuickBarOpen(window.innerWidth < 1100 && window.innerHeight > 540 && !quickUserClosed && state.activeMode !== 'charts');
     if (!quickWrap?.hidden && !quickBar?.contains(document.activeElement)) renderQuickBar();
+    syncViewModeUI();
     if (state.splitActive && (splitNarrowMql?.matches || window.innerWidth < 1100)) {
       setSplitActive(false);
     }

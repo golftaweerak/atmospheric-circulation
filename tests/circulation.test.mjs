@@ -625,8 +625,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=39'));
-  assert.ok(html.includes('./js/app.js?v=39'));
+  assert.ok(html.includes('./styles/main.css?v=40'));
+  assert.ok(html.includes('./js/app.js?v=40'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -710,7 +710,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v39'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v40'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -746,7 +746,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '39') {
+          } else if (m[2] !== '40') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1433,13 +1433,13 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
 
   // 3. SW precache, HTML reset button, and app.js full 12-subview dual-mode wiring
   const swSrc = readText('sw.js');
-  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v39'"));
+  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v40'"));
   for (const modName of newMods) {
     assert.ok(swSrc.includes(`./js/render/${modName}`), `sw.js must precache ${modName}`);
   }
   const html = readText('index.html');
   assert.ok(html.includes('id="btnResetCamActive"'), 'index.html must include #btnResetCamActive inside #acViewModeBar');
-  assert.ok(html.includes('./styles/main.css?v=39') && html.includes('./js/app.js?v=39'), 'index.html must use clean single ?v=39');
+  assert.ok(html.includes('./styles/main.css?v=40') && html.includes('./js/app.js?v=40'), 'index.html must use clean single ?v=40');
   const appSrc = readText('js/app.js');
   assert.ok(appSrc.includes('disposeMode1Dioramas3D()') && appSrc.includes('disposeMode2Dioramas3D()') && appSrc.includes('disposeMode3Dioramas3D()'), 'app.js must dispose all 3 new diorama engines on pagehide');
   assert.ok(/function hasDualViewMode[\s\S]{0,180}mode1[\s\S]{0,60}mode2[\s\S]{0,60}mode3[\s\S]{0,60}mode4/.test(appSrc), 'hasDualViewMode must cover all 4 modes (12 subviews)');

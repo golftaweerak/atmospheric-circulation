@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=39';
-import { clamp } from '../core/physics-radiation.js?v=39';
+} from '../core/physics-wind.js?v=40';
+import { clamp } from '../core/physics-radiation.js?v=40';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=39';
+} from './canvas-labels.js?v=40';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=39';
+} from './diorama-mode2-3d.js?v=40';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -208,7 +208,8 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
   if (state.viewMode !== 'diagram') {
     const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 32) };
     if (info.subMode === 'coast' || info.subMode === 'valley') {
-      const dio = renderLocalWindDiorama3D(ctx, dioRect, { ...info, localHour: info.localHour ?? info.coastHour ?? info.valleyHour }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+      const fullDioRect = { x: rect.x, y: rect.y, w: Math.max(120, rect.w), h: Math.max(110, rect.h) };
+      const dio = renderLocalWindDiorama3D(ctx, fullDioRect, { ...info, localHour: info.localHour ?? info.coastHour ?? info.valleyHour }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
       if (dio.rendered) {
         const a = dio.anchors;
         labelQueue.push({
@@ -227,7 +228,7 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
         } else {
           if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy, text: `พื้นดิน ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
           if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy, text: `ทะเล ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-          if (a.smoke?.visible) labelQueue.push({ sx: a.smoke.sx, sy: a.smoke.sy, text: info.surfaceFlowDir === 0 ? 'ควันลอยตรง (ลมสงบ)' : (info.surfaceFlowDir < 0 ? 'ควันเอนเข้าฝั่ง' : 'ควันเอนออกทะเล'), opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+          if (a.smoke?.visible) labelQueue.push({ sx: a.smoke.sx - 18, sy: Math.max(rect.y + 42, a.smoke.sy - 54), text: info.surfaceFlowDir === 0 ? 'ควันลอยตรง (ลมสงบ)' : (info.surfaceFlowDir < 0 ? 'ควันเอนเข้าฝั่ง' : 'ควันเอนออกทะเล'), opts: { tier: 'secondary', fontSize: 8.8, priority: 2 } });
         }
         return;
       }
@@ -1237,10 +1238,10 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
           labelQueue.push({ sx: ba.center.sx, sy: ba.center.sy, text: fs.pressureCenterType, opts: { color: fs.pressureCenterType === 'L' ? pal.lowL : pal.highH, fontSize: isDual ? 18 : 22, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
         }
         if (showForces) {
-          if (ba.pgfTip?.visible) labelQueue.push({ sx: ba.pgfTip.sx, sy: ba.pgfTip.sy - 8, text: 'PGF', opts: { color: isDark ? '#fca5a5' : '#b91c1c', fontSize: 9.0, weight: '600', priority: 1 } });
-          if (!fs.isEquatorial && ba.corTip?.visible) labelQueue.push({ sx: ba.corTip.sx, sy: ba.corTip.sy - 8, text: 'CF', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, weight: '600', priority: 1 } });
-          if (fs.forces.friction.mag > 1e-7 && ba.fricTip?.visible) labelQueue.push({ sx: ba.fricTip.sx, sy: ba.fricTip.sy + 10, text: 'แรงเสียดทาน', opts: { color: isDark ? '#c4b5fd' : '#5b21b6', fontSize: 8.6, weight: '600', priority: 2 } });
-          if (ba.windTip?.visible) labelQueue.push({ sx: ba.windTip.sx, sy: ba.windTip.sy + 10, text: `ลม ${fs.windSpeedMs.toFixed(0)} m/s`, opts: { color: pal.accent, fontSize: 9.0, weight: '600', priority: 1 } });
+          if (ba.pgfTip?.visible) labelQueue.push({ sx: ba.pgfTip.sx - 16, sy: ba.pgfTip.sy - 14, text: 'PGF', opts: { color: isDark ? '#fca5a5' : '#b91c1c', fontSize: 9.0, weight: '600', priority: 1 } });
+          if (!fs.isEquatorial && ba.corTip?.visible) labelQueue.push({ sx: ba.corTip.sx + 16, sy: ba.corTip.sy - 10, text: 'CF', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, weight: '600', priority: 1 } });
+          if (fs.forces.friction.mag > 1e-7 && ba.fricTip?.visible) labelQueue.push({ sx: ba.fricTip.sx + (fs.pressureCenterType === 'L' ? 18 : 26), sy: ba.fricTip.sy + (fs.pressureCenterType === 'L' ? 14 : -24), text: 'แรงเสียดทาน', opts: { color: isDark ? '#c4b5fd' : '#5b21b6', fontSize: 8.6, weight: '600', priority: 2 } });
+          if (ba.windTip?.visible) labelQueue.push({ sx: ba.windTip.sx + 18, sy: Math.max(rect.y + 44, ba.windTip.sy - 16), text: `ลม ${fs.windSpeedMs.toFixed(0)} m/s`, opts: { color: pal.accent, fontSize: 9.0, weight: '600', priority: 1 } });
         }
       };
       if (isDual) {

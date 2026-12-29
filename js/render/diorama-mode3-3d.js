@@ -1,7 +1,8 @@
 /**
- * Atmospheric Circulation Phase 2 — Mode 3B Lazy 3D PBR Diorama
- *   3B: Asian–Thai Monsoon 3D Relief Terrain (Natural Earth rasterized land/Thailand + Himalayas/Tibet)
- *       + Migrating ITCZ Cloud Trough + SW/NE GPU Airflow Particles & Flow Ribbons + H/L Beacons
+ * Atmospheric Circulation Phase 2 (v40) — Mode 3B Lazy 3D PBR Diorama
+ *   3B: Solid Skirted Asian–Thai Monsoon 3D Relief Block (Natural Earth 50m MultiPolygon + Thailand)
+ *       Covering 65°E–125°E, -6°S–40°N: India, Bay of Bengal, Sri Lanka, Andaman Sea, Myanmar,
+ *       Thailand, Laos, Cambodia, Vietnam, Malay Peninsula, Sumatra, South China, Himalayas & Tibet!
  * Strict Guardrails:
  *   - Shares the single WebGL2 renderer owned by diorama-core.js (zero extra contexts)
  *   - Lazy singleton init on first 3D frame only (zero startup cost)
@@ -12,19 +13,20 @@
  */
 
 import * as THREE from '../../share/vendor/three.module.min.js';
+import * as d3Geo from '../../share/vendor/d3-geo.min.js';
 import {
   clamp,
   lerp,
   lerpColorHex,
   ridgeFbm2D,
   fbm2D,
+  getCloudPuffTexture,
   getGlowDotTexture,
   getRainVeilTexture,
   getWaterRippleTexture,
   createFlowRibbon,
   updateFlowRibbon,
   buildHeightmapDiorama,
-  createLayeredPuffBank,
   positionOrbitCamera,
   projectWorldPt,
   getSharedWebGLRenderer,
@@ -39,16 +41,20 @@ import {
   computeAsiaMonsoonTroughLat,
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=39';
+} from '../core/physics-circulation3d.js?v=40';
 
-const LON_MIN = 66;
-const LON_MAX = 126;
-const LAT_MIN = -10;
+const LON_MIN = 65;
+const LON_MAX = 125;
+const LAT_MIN = -6;
 const LAT_MAX = 40;
 const X_MIN = -3.0;
 const X_MAX = 3.0;
 const Z_MIN = -2.4; // North (+40N)
-const Z_MAX = 2.4;  // South (-10S)
+const Z_MAX = 2.4;  // South (-6S)
+const BED_Y = -0.58;
+const TREE_INSET = 0.45;
+
+export const ASIA_BLOCK_BOUNDS = { x0: X_MIN, x1: X_MAX, z0: Z_MIN, z1: Z_MAX };
 
 const _spriteColTmp = new THREE.Color();
 function applySpriteDaylight(mat, baseHex, atmo, nightFloor = 0.44) {
@@ -80,9 +86,59 @@ function xzToLonLat(x, z) {
   return [lon, lat];
 }
 
+/**
+ * Pure elevation boost for major Asian physical mountain chains.
+ */
+function sampleRidgeBoost(lon, lat) {
+  const gauss = (lo0, la0, sx, sy, amp) => {
+    const dx = (lon - lo0) / sx;
+    const dy = (lat - la0) / sy;
+    return amp * Math.exp(-(dx * dx + dy * dy));
+  };
+  const him = gauss(85.5, 29.2, 11.5, 2.7, 0.86);
+  const tibet = gauss(89.5, 33.8, 12.0, 4.6, 0.62);
+  const pamir = gauss(74.0, 36.8, 5.2, 3.0, 0.56);
+  const hengduan = gauss(99.5, 28.5, 3.5, 4.5, 0.42);
+  const tenas = gauss(98.4, 14.5, 1.35, 4.2, 0.24);
+  const annam = gauss(106.5, 16.0, 1.85, 3.8, 0.22);
+  const ghats = gauss(74.2, 14.5, 1.4, 4.8, 0.16);
+  return Math.max(him, tibet, pamir, hengduan, tenas, annam, ghats);
+}
+
+/**
+ * Pure cartographic & elevation query exported for Gate 13 unit tests.
+ * Requires no DOM/Canvas.
+ */
+export function sampleAsiaReliefAtLonLat(lon, lat, geoData = getGeoData()) {
+  const isLand = Boolean(geoData?.asiaLand && d3Geo.geoContains(geoData.asiaLand, [lon, lat]));
+  const isThailand = Boolean(geoData?.thailandFeature && d3Geo.geoContains(geoData.thailandFeature, [lon, lat]));
+  if (!isLand) {
+    return { isLand: false, isThailand: false, elevation: -0.26 };
+  }
+  const [x, z] = lonLatToXZ(lon, lat);
+  const boost = sampleRidgeBoost(lon, lat);
+  const r = ridgeFbm2D(x * 1.4 + 2.3, z * 1.4 + 1.1, 3);
+  const f = fbm2D(x * 1.1, z * 1.1, 3);
+  const elevation = 0.05 + boost * (0.76 + 0.34 * r) + f * 0.06;
+  return { isLand: true, isThailand, elevation };
+}
+
+/**
+ * Deterministic tree placement candidates strictly inset >= 0.45 from all 4 block edges.
+ */
+export function getAsiaTreeAuditSpecs() {
+  const raw = [];
+  for (let i = 0; i < 160 && raw.length < 44; i += 1) {
+    const fx = lerp(X_MIN + TREE_INSET, X_MAX - TREE_INSET, (i * 0.6180339887) % 1);
+    const fz = lerp(Z_MIN + TREE_INSET, Z_MAX - TREE_INSET, (i * 0.7548776662) % 1);
+    raw.push({ x: fx, z: fz });
+  }
+  return [{ name: '3B-asia-forest', bounds: ASIA_BLOCK_BOUNDS, items: raw }];
+}
+
 function rasterizeLandMask() {
-  const gw = 144;
-  const gh = 112;
+  const gw = 256;
+  const gh = 200;
   const geo = getGeoData();
   const c = document.createElement('canvas');
   c.width = gw;
@@ -92,19 +148,22 @@ function rasterizeLandMask() {
   g.fillStyle = '#000000';
   g.fillRect(0, 0, gw, gh);
 
-  const drawGeo = (feature, fill) => {
-    if (!feature) return;
+  // Handles bare GeoJSON Polygon/MultiPolygon (from topojson.merge!), Feature, AND FeatureCollection!
+  const drawGeo = (obj, fill) => {
+    if (!obj) return;
     g.fillStyle = fill;
     const polys = [];
-    if (feature.type === 'FeatureCollection') {
-      feature.features.forEach((f) => {
-        if (f.geometry?.type === 'Polygon') polys.push(f.geometry.coordinates);
-        else if (f.geometry?.type === 'MultiPolygon') f.geometry.coordinates.forEach((p) => polys.push(p));
-      });
-    } else if (feature.geometry?.type === 'Polygon') {
-      polys.push(feature.geometry.coordinates);
-    } else if (feature.geometry?.type === 'MultiPolygon') {
-      feature.geometry.coordinates.forEach((p) => polys.push(p));
+    const pushGeom = (geom) => {
+      if (!geom) return;
+      if (geom.type === 'Polygon') polys.push(geom.coordinates);
+      else if (geom.type === 'MultiPolygon') geom.coordinates.forEach((p) => polys.push(p));
+    };
+    if (obj.type === 'FeatureCollection') {
+      (obj.features || []).forEach((f) => pushGeom(f.geometry));
+    } else if (obj.type === 'Feature') {
+      pushGeom(obj.geometry);
+    } else {
+      pushGeom(obj);
     }
     for (const rings of polys) {
       g.beginPath();
@@ -125,7 +184,6 @@ function rasterizeLandMask() {
     drawGeo(geo.asiaLand, '#ff0000');
     if (geo.thailandFeature) drawGeo(geo.thailandFeature, '#ffff00');
   } else {
-    // Minimal rough fallback until TopoJSON finishes loading
     const drawPoly = (pts, fill) => {
       g.fillStyle = fill;
       g.beginPath();
@@ -137,24 +195,44 @@ function rasterizeLandMask() {
       g.closePath();
       g.fill();
     };
-    drawPoly([[40, 66], [40, 126], [22, 120], [18, 108], [10, 105], [1, 104], [10, 98], [22, 90], [8, 77], [24, 68]], '#ff0000');
+    drawPoly([[40, 65], [40, 125], [22, 120], [18, 108], [10, 105], [1, 104], [10, 98], [22, 90], [8, 77], [24, 68]], '#ff0000');
     drawPoly([[20, 98], [19, 101], [14, 105], [12, 101], [6, 101], [10, 98]], '#ffff00');
   }
 
   return { data: g.getImageData(0, 0, gw, gh).data, gw, gh, geoReady: Boolean(geo.ready) };
 }
 
-function sampleRidgeBoost(lon, lat) {
-  const gauss = (lo0, la0, sx, sy, amp) => {
-    const dx = (lon - lo0) / sx;
-    const dy = (lat - la0) / sy;
-    return amp * Math.exp(-(dx * dx + dy * dy));
-  };
-  const him = gauss(86, 29.0, 11.5, 2.5, 0.72);
-  const tibet = gauss(89, 33.5, 11.0, 4.4, 0.50);
-  const tenas = gauss(98.5, 14.5, 1.3, 4.2, 0.20);
-  const annam = gauss(106.5, 16.0, 1.8, 3.6, 0.18);
-  return Math.max(him, tibet, tenas, annam);
+function buildUnderShadedCloudBand(count) {
+  const group = new THREE.Group();
+  const tex = getCloudPuffTexture();
+  const topSprites = [];
+  const baseSprites = [];
+  for (let i = 0; i < count; i += 1) {
+    const baseMat = new THREE.SpriteMaterial({
+      map: tex,
+      color: 0x6f829c,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false
+    });
+    const bSp = new THREE.Sprite(baseMat);
+    bSp.scale.set(0.68, 0.24, 1);
+    group.add(bSp);
+    baseSprites.push(bSp);
+
+    const topMat = new THREE.SpriteMaterial({
+      map: tex,
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false
+    });
+    const tSp = new THREE.Sprite(topMat);
+    tSp.scale.set(0.62, 0.28, 1);
+    group.add(tSp);
+    topSprites.push(tSp);
+  }
+  return { group, topSprites, baseSprites };
 }
 
 let asiaState = null;
@@ -172,113 +250,128 @@ function initAsiaScene() {
   const heightFn = (x, z) => {
     const [lon, lat] = xzToLonLat(x, z);
     const m = sampleMask(lon, lat);
-    if (!m.land) return -0.26;
+    if (!m.land) return -0.24;
     const boost = sampleRidgeBoost(lon, lat);
     const r = ridgeFbm2D(x * 1.4 + 2.3, z * 1.4 + 1.1, 3);
     const f = fbm2D(x * 1.1, z * 1.1, 3);
-    return 0.05 + boost * (0.72 + 0.36 * r) + f * 0.06;
+    return 0.05 + boost * (0.76 + 0.34 * r) + f * 0.06;
   };
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 45);
+  const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50);
   const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 1.05);
-  const sun = new THREE.DirectionalLight(0xfff7ed, 1.48);
-  sun.position.set(-4.2, 7.6, 4.4);
+  const sun = new THREE.DirectionalLight(0xfff7ed, 1.52);
+  sun.position.set(-4.2, 8.2, 4.8);
   const rim = new THREE.DirectionalLight(0x38bdf8, 0.44);
   rim.position.set(4.5, 2.5, -4.5);
   scene.add(hemi, sun, rim);
 
-  const terrain = buildHeightmapDiorama(X_MIN, X_MAX, Z_MIN, Z_MAX, 76, 60, heightFn, -0.44, (x, y, z, slope, out) => {
+  // Solid skirted geological relief block (all 4 cutaway sides + floor closed!)
+  const terrain = buildHeightmapDiorama(X_MIN, X_MAX, Z_MIN, Z_MAX, 88, 70, heightFn, BED_Y, (x, y, z, slope, out) => {
     const [lon, lat] = xzToLonLat(x, z);
     const m = sampleMask(lon, lat);
     if (!m.land) {
-      lerpColorHex([14, 40, 68], [24, 68, 98], clamp((y + 0.28) * 4.0, 0, 1), out);
-    } else if (y > 0.52) {
-      lerpColorHex([168, 178, 190], [246, 249, 252], clamp((y - 0.52) * 3.8, 0, 1), out);
-    } else if (y > 0.28) {
-      lerpColorHex([122, 114, 92], [164, 152, 134], clamp((y - 0.28) * 3.5 + slope * 0.4, 0, 1), out);
+      lerpColorHex([14, 42, 72], [28, 86, 118], clamp((y + 0.28) * 3.5, 0, 1), out);
+    } else if (y > 0.56) {
+      lerpColorHex([174, 184, 196], [248, 250, 252], clamp((y - 0.56) * 3.4, 0, 1), out);
+    } else if (y > 0.30) {
+      lerpColorHex([126, 114, 92], [168, 154, 134], clamp((y - 0.30) * 3.2 + slope * 0.35, 0, 1), out);
     } else if (m.thai) {
-      lerpColorHex([24, 156, 102], [44, 176, 116], clamp(y * 3.0, 0, 1), out);
+      lerpColorHex([22, 154, 100], [44, 178, 116], clamp(y * 3.2, 0, 1), out);
+    } else if (lon < 74 && lat > 23) {
+      // Thar desert / dry NW India tint
+      lerpColorHex([182, 158, 108], [136, 128, 88], clamp(slope * 1.4, 0, 1), out);
     } else {
-      lerpColorHex([56, 126, 72], [116, 138, 86], clamp((lat - 10) / 30, 0, 1), out);
+      lerpColorHex([54, 124, 68], [112, 138, 84], clamp((lat - 10) / 30, 0, 1), out);
     }
   });
   scene.add(terrain.group);
 
-  // Tropical forests scattered across Thailand & Indochina lowlands
+  // Tropical forests strictly inset >= 0.45 from block edges AND buffered away from coastal cliffs!
+  const candidates = getAsiaTreeAuditSpecs()[0].items;
   const forestItems = [];
-  for (let i = 0; i < 160 && forestItems.length < 44; i += 1) {
-    const fx = lerp(X_MIN + 0.3, X_MAX - 0.3, (i * 0.6180339887) % 1);
-    const fz = lerp(Z_MIN + 0.4, Z_MAX - 0.4, (i * 0.7548776662) % 1);
-    const [lo, la] = xzToLonLat(fx, fz);
+  const isSolidInteriorLand = (px, pz) => {
+    for (const [ox, oz] of [[0, 0], [-0.18, 0], [0.18, 0], [0, -0.18], [0, 0.18]]) {
+      const [lo, la] = xzToLonLat(px + ox, pz + oz);
+      if (!sampleMask(lo, la).land) return false;
+    }
+    return true;
+  };
+  for (const pt of candidates) {
+    if (!isSolidInteriorLand(pt.x, pt.z)) continue;
+    const [lo, la] = xzToLonLat(pt.x, pt.z);
     const m = sampleMask(lo, la);
-    if (!m.land) continue;
-    const hy = heightFn(fx, fz);
-    if (hy > 0.24) continue;
-    forestItems.push({ x: fx, z: fz, scale: m.thai ? 0.28 : 0.24, color: m.thai ? 0xb4efc8 : 0xc8e4bc });
+    const hy = heightFn(pt.x, pt.z);
+    if (hy > 0.22) continue;
+    forestItems.push({ x: pt.x, z: pt.z, scale: m.thai ? 0.24 : 0.20, color: m.thai ? 0xb4efc8 : 0xc8e4bc });
   }
   scene.add(createInstancedForest(forestItems, { biome: 'broadleaf', heightFn }).group);
 
-  // Rippled Indian Ocean / Andaman / Gulf / SCS slab
+  // Rippled ocean surface + closed translucent subsurface water slab
   const rippleTex = getWaterRippleTexture(5.0, 4.0);
   const oceanTop = new THREE.Mesh(
     new THREE.PlaneGeometry(X_MAX - X_MIN - 0.02, Z_MAX - Z_MIN - 0.02, 32, 24),
     new THREE.MeshPhysicalMaterial({
-      color: 0x0284c7, transparent: true, opacity: 0.76, roughness: 0.16, metalness: 0.08,
-      bumpMap: rippleTex, bumpScale: 0.020, side: THREE.DoubleSide
+      color: 0x0284c7, transparent: true, opacity: 0.78, roughness: 0.16, metalness: 0.08,
+      bumpMap: rippleTex, bumpScale: 0.022, side: THREE.DoubleSide
     })
   );
   oceanTop.rotation.x = -Math.PI * 0.5;
   oceanTop.position.set(0, -0.02, 0);
   scene.add(oceanTop);
 
-  // ITCZ Cloud Trough Band + Golden Tube Line
-  const itczClouds = createLayeredPuffBank(18, (i) => ({
-    x: lerp(-2.7, 2.7, i / 17), y: 0.46, z: 0, sx: 0.62, sy: 0.30, col: 0xf1f5f9, op: 0.60
-  }));
+  const oceanVol = new THREE.Mesh(
+    new THREE.BoxGeometry(X_MAX - X_MIN - 0.06, 0.24, Z_MAX - Z_MIN - 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x0369a1, transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  oceanVol.position.set(0, -0.15, 0);
+  scene.add(oceanVol);
+
+  // Under-shaded ITCZ Cloud Trough Band + Golden Dashed Trough Line
+  const itczClouds = buildUnderShadedCloudBand(16);
   scene.add(itczClouds.group);
   const itczLine = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(Array.from({ length: 17 }, () => new THREE.Vector3())),
-    new THREE.LineDashedMaterial({ color: 0xfbbf24, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.94 })
+    new THREE.LineDashedMaterial({ color: 0xd97706, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.96 })
   );
   scene.add(itczLine);
 
   // Rain Veil Sprites (SW Andaman vs NE Southern Gulf)
   const rainTex = getRainVeilTexture();
-  const rainSW = new THREE.Sprite(new THREE.SpriteMaterial({ map: rainTex, color: 0x34d399, transparent: true, opacity: 0.55, depthWrite: false }));
+  const rainSW = new THREE.Sprite(new THREE.SpriteMaterial({ map: rainTex, color: 0x10b981, transparent: true, opacity: 0.56, depthWrite: false }));
   const [swX, swZ] = lonLatToXZ(97.4, 10.5);
-  rainSW.position.set(swX, 0.32, swZ);
-  rainSW.scale.set(0.68, 0.76, 1);
-  const rainNE = new THREE.Sprite(new THREE.SpriteMaterial({ map: rainTex, color: 0x60a5fa, transparent: true, opacity: 0.55, depthWrite: false }));
+  rainSW.position.set(swX, 0.30, swZ);
+  rainSW.scale.set(0.64, 0.72, 1);
+  const rainNE = new THREE.Sprite(new THREE.SpriteMaterial({ map: rainTex, color: 0x3b82f6, transparent: true, opacity: 0.56, depthWrite: false }));
   const [neX, neZ] = lonLatToXZ(101.2, 8.6);
-  rainNE.position.set(neX, 0.32, neZ);
-  rainNE.scale.set(0.68, 0.76, 1);
+  rainNE.position.set(neX, 0.30, neZ);
+  rainNE.scale.set(0.64, 0.72, 1);
   scene.add(rainSW, rainNE);
 
-  // H / L Pressure Beacon Rings
+  // H / L Pressure Beacon Rings seated smoothly above local terrain/ocean
   const makeBeacon = (col) => {
     const grp = new THREE.Group();
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(0.14, 0.24, 24),
-      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.90, side: THREE.DoubleSide, depthWrite: false })
     );
     ring.rotation.x = -Math.PI * 0.5;
     grp.add(ring);
     scene.add(grp);
     return grp;
   };
-  const lowBeacon = makeBeacon(0xef4444);
-  const highBeacon = makeBeacon(0x3b82f6);
+  const lowBeacon = makeBeacon(0xdc2626);
+  const highBeacon = makeBeacon(0x2563eb);
 
   // 3D Flow Ribbons (4 major seasonal monsoon trajectories)
   const ribbons = [0, 1, 2, 3].map(() => {
-    const r = createFlowRibbon(0x38bdf8, 0.022, 0.84);
+    const r = createFlowRibbon(0x0284c7, 0.023, 0.88);
     scene.add(r);
     return r;
   });
 
   // High-density GPU monsoon airflow particles
-  const pCount = 360;
+  const pCount = 340;
   const pBuf = new Float32Array(pCount * 3); // [lon, lat, life]
   for (let i = 0; i < pCount; i += 1) {
     pBuf[i * 3] = lerp(LON_MIN + 2, LON_MAX - 2, (i * 0.6180339887) % 1);
@@ -288,23 +381,24 @@ function initAsiaScene() {
   const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pCount * 3), 3));
   pGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pCount * 3), 3));
-  const pPts = new THREE.Points(pGeo, new THREE.PointsMaterial({
+  const pMat = new THREE.PointsMaterial({
     map: getGlowDotTexture(),
     vertexColors: true,
-    size: 0.11,
+    size: 0.12,
     sizeAttenuation: true,
     transparent: true,
     opacity: 0.90,
     depthWrite: false,
-    blending: THREE.AdditiveBlending
-  }));
+    blending: THREE.NormalBlending
+  });
+  const pPts = new THREE.Points(pGeo, pMat);
   scene.add(pPts);
 
   asiaState = {
     scene, camera, lights: { hemi, sun, rim },
-    geoReady: mask.geoReady, rippleTex,
+    geoReady: mask.geoReady, rippleTex, heightFn,
     itczClouds, itczLine, rainSW, rainNE, lowBeacon, highBeacon,
-    ribbons, pPts, pGeo, pBuf, pCount, lastKey: '', lastTime: -1
+    ribbons, pPts, pGeo, pMat, pBuf, pCount, lastKey: '', lastTime: -1
   };
   return asiaState;
 }
@@ -314,7 +408,6 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
   const renderer = getSharedWebGLRenderer();
   if (!renderer) return { rendered: false };
 
-  // Rebuild once Natural Earth TopoJSON becomes ready if initially built with fallback
   if (asiaState && !asiaState.geoReady && getGeoData().ready) {
     disposeMode3Dioramas3D();
   }
@@ -335,61 +428,70 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
 
   s.rippleTex.offset.x = (timeSec * (isSW ? 0.025 : -0.025)) % 1;
   s.rippleTex.offset.y = (timeSec * (isSW ? -0.025 : 0.025)) % 1;
+  s.pMat.blending = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
 
   s.rainSW.visible = isSW;
   s.rainNE.visible = isNE;
-  if (isSW) applySpriteDaylight(s.rainSW.material, 0x34d399, atmo, 0.45);
-  if (isNE) applySpriteDaylight(s.rainNE.material, 0x60a5fa, atmo, 0.45);
+  if (isSW) applySpriteDaylight(s.rainSW.material, 0x059669, atmo, 0.55);
+  if (isNE) applySpriteDaylight(s.rainNE.material, 0x2563eb, atmo, 0.55);
 
-  const key = `${monthIdx}:${Math.round(mStr * 10)}`;
+  const key = `${monthIdx}:${Math.round(mStr * 10)}:${isDark}`;
   if (key !== s.lastKey) {
     const itczPos = s.itczLine.geometry.attributes.position.array;
     for (let i = 0; i <= 16; i += 1) {
-      const lon = lerp(68, 122, i / 16);
-      const lat = computeAsiaMonsoonTroughLat(lon, monthIdx);
+      const lon = lerp(67, 123, i / 16);
+      const lat = clamp(computeAsiaMonsoonTroughLat(lon, monthIdx), LAT_MIN + 2, LAT_MAX - 2);
       const [ix, iz] = lonLatToXZ(lon, lat);
-      itczPos[i * 3] = ix; itczPos[i * 3 + 1] = 0.24; itczPos[i * 3 + 2] = iz;
+      const hy = Math.max(0.06, s.heightFn(ix, iz));
+      itczPos[i * 3] = ix; itczPos[i * 3 + 1] = hy + 0.14; itczPos[i * 3 + 2] = iz;
     }
     s.itczLine.geometry.attributes.position.needsUpdate = true;
     s.itczLine.computeLineDistances();
+    s.itczLine.material.color.setHex(isDark ? 0xfbbf24 : 0xb45309);
 
-    for (let i = 0; i < s.itczClouds.sprites.length; i += 1) {
-      const sp = s.itczClouds.sprites[i];
-      const lon = lerp(70, 120, i / (s.itczClouds.sprites.length - 1));
-      const lat = computeAsiaMonsoonTroughLat(lon, monthIdx);
+    const nC = s.itczClouds.topSprites.length;
+    for (let i = 0; i < nC; i += 1) {
+      const lon = lerp(68, 122, i / (nC - 1));
+      const lat = clamp(computeAsiaMonsoonTroughLat(lon, monthIdx), LAT_MIN + 2, LAT_MAX - 2);
       const [cx, cz] = lonLatToXZ(lon, lat);
-      sp.position.set(cx, 0.40 + (i % 2) * 0.06, cz);
-      applySpriteDaylight(sp.material, 0xf1f5f9, atmo, 0.50);
+      const hy = Math.max(0.06, s.heightFn(cx, cz));
+      s.itczClouds.baseSprites[i].position.set(cx, hy + 0.28 + (i % 2) * 0.04, cz);
+      s.itczClouds.topSprites[i].position.set(cx, hy + 0.36 + (i % 2) * 0.04, cz);
+      applySpriteDaylight(s.itczClouds.baseSprites[i].material, isDark ? 0x64748b : 0x64748b, atmo, 0.55);
+      applySpriteDaylight(s.itczClouds.topSprites[i].material, 0xf8fafc, atmo, 0.55);
     }
 
     if (centers.low) {
-      const [lx, lz] = lonLatToXZ(centers.low.lon, centers.low.lat);
-      s.lowBeacon.position.set(lx, 0.42, lz);
+      const lLon = clamp(centers.low.lon, LON_MIN + 2, LON_MAX - 2);
+      const lLat = clamp(centers.low.lat, LAT_MIN + 2, LAT_MAX - 2);
+      const [lx, lz] = lonLatToXZ(lLon, lLat);
+      s.lowBeacon.position.set(lx, Math.max(0.10, s.heightFn(lx, lz)) + 0.26, lz);
       s.lowBeacon.visible = true;
     } else s.lowBeacon.visible = false;
     if (centers.high) {
-      const [hx, hz] = lonLatToXZ(centers.high.lon, centers.high.lat);
-      s.highBeacon.position.set(hx, 0.42, hz);
+      const hLon = clamp(centers.high.lon, LON_MIN + 2, LON_MAX - 2);
+      const hLat = clamp(centers.high.lat, LAT_MIN + 2, LAT_MAX - 2);
+      const [hx, hz] = lonLatToXZ(hLon, hLat);
+      s.highBeacon.position.set(hx, Math.max(0.10, s.heightFn(hx, hz)) + 0.26, hz);
       s.highBeacon.visible = true;
     } else s.highBeacon.visible = false;
 
-    // 4 representative curved flow ribbons seeded across ocean/Thailand corridor
     const seeds = isSW
       ? [[76, 4], [86, 6], [92, 8], [100, 3]]
       : (isNE ? [[114, 24], [108, 22], [103, 18], [98, 20]] : [[82, 10], [92, 12], [102, 12], [112, 14]]);
-    const ribCol = isSW ? 0x38bdf8 : (isNE ? 0x93c5fd : 0xfbbf24);
+    const ribCol = isSW ? (isDark ? 0x38bdf8 : 0x0284c7) : (isNE ? (isDark ? 0x93c5fd : 0x2563eb) : 0xd97706);
     for (let ri = 0; ri < s.ribbons.length; ri += 1) {
       let [lo, la] = seeds[ri];
       const pts = [];
       for (let st = 0; st < 7; st += 1) {
         const [rx, rz] = lonLatToXZ(lo, la);
-        pts.push([rx, 0.22, rz]);
+        pts.push([rx, Math.max(0.14, s.heightFn(rx, rz)) + 0.16, rz]);
         const v = sampleAsiaMonsoonWind(la, lo, monthIdx, mStr);
         const sp = Math.hypot(v.u, v.v) || 1;
-        lo = clamp(lo + (v.u / sp) * 2.4, LON_MIN + 1, LON_MAX - 1);
-        la = clamp(la + (v.v / sp) * 2.4, LAT_MIN + 1, LAT_MAX - 1);
+        lo = clamp(lo + (v.u / sp) * 2.5, LON_MIN + 1, LON_MAX - 1);
+        la = clamp(la + (v.v / sp) * 2.5, LAT_MIN + 1, LAT_MAX - 1);
       }
-      updateFlowRibbon(s.ribbons[ri], pts, ribCol, 0.14, 18, 0.020);
+      updateFlowRibbon(s.ribbons[ri], pts, ribCol, 0.14, 18, 0.022);
     }
     s.lastKey = key;
   }
@@ -416,10 +518,12 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
       s.pBuf[i * 3] = lo; s.pBuf[i * 3 + 1] = la; s.pBuf[i * 3 + 2] = life;
     }
     const [px, pz] = lonLatToXZ(lo, la);
-    pArr[i * 3] = px; pArr[i * 3 + 1] = 0.20; pArr[i * 3 + 2] = pz;
-    if (isSW) { cArr[i * 3] = 0.22; cArr[i * 3 + 1] = 0.85; cArr[i * 3 + 2] = 0.98; }
-    else if (isNE) { cArr[i * 3] = 0.58; cArr[i * 3 + 1] = 0.78; cArr[i * 3 + 2] = 1.0; }
-    else { cArr[i * 3] = 0.98; cArr[i * 3 + 1] = 0.75; cArr[i * 3 + 2] = 0.18; }
+    pArr[i * 3] = px;
+    pArr[i * 3 + 1] = Math.max(0.10, s.heightFn(px, pz)) + 0.12;
+    pArr[i * 3 + 2] = pz;
+    if (isSW) { cArr[i * 3] = isDark ? 0.22 : 0.02; cArr[i * 3 + 1] = isDark ? 0.85 : 0.52; cArr[i * 3 + 2] = isDark ? 0.98 : 0.78; }
+    else if (isNE) { cArr[i * 3] = isDark ? 0.58 : 0.15; cArr[i * 3 + 1] = isDark ? 0.78 : 0.39; cArr[i * 3 + 2] = isDark ? 1.0 : 0.92; }
+    else { cArr[i * 3] = isDark ? 0.98 : 0.78; cArr[i * 3 + 1] = isDark ? 0.75 : 0.45; cArr[i * 3 + 2] = 0.08; }
   }
   s.pGeo.attributes.position.needsUpdate = true;
   s.pGeo.attributes.color.needsUpdate = true;
@@ -433,9 +537,9 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
     positionOrbitCamera(
       s.camera,
       cameraOpts.asiaMonsoonYawDeg ?? cameraOpts.yawDeg ?? 0,
-      cameraOpts.asiaMonsoonPitchDeg ?? cameraOpts.pitchDeg ?? 40,
+      cameraOpts.asiaMonsoonPitchDeg ?? cameraOpts.pitchDeg ?? 42,
       cameraOpts.asiaMonsoonZoom ?? cameraOpts.zoom ?? 1.0,
-      { baseDist: 7.4, target: [0, 0.08, 0.05], aspect: w / h }
+      { baseDist: 8.2, target: [0, 0.12, 0.08], aspect: w / h }
     );
     renderer.render(s.scene, s.camera);
     ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
@@ -445,21 +549,29 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
   }
 
   const tmp = new THREE.Vector3();
-  const projLonLat = (lo, la, y = 0.34) => {
-    const [ax, az] = lonLatToXZ(lo, la);
-    return projectWorldPt(ax, y, az, s.camera, rect, tmp);
+  const clampAnchor = (p) => ({
+    sx: clamp(p.sx, rect.x + 28, rect.x + rect.w - 28),
+    sy: clamp(p.sy, rect.y + 44, rect.y + rect.h - 24),
+    visible: p.visible
+  });
+  const projLonLat = (lo, la, yOffset = 0.22) => {
+    const cLo = clamp(lo, LON_MIN + 1, LON_MAX - 1);
+    const cLa = clamp(la, LAT_MIN + 1, LAT_MAX - 1);
+    const [ax, az] = lonLatToXZ(cLo, cLa);
+    const ay = Math.max(0.08, s.heightFn(ax, az)) + yOffset;
+    return clampAnchor(projectWorldPt(ax, ay, az, s.camera, rect, tmp));
   };
   const midItczLat = computeAsiaMonsoonTroughLat(99, monthIdx);
   return {
     rendered: true,
     anchors: {
-      thailand: projLonLat(100.8, 15.2, 0.24),
-      himalaya: projLonLat(86, 30.0, 0.88),
-      andaman: projLonLat(96.5, 10.5, 0.32),
-      gulf: projLonLat(101.4, 8.6, 0.32),
-      low: centers.low ? projLonLat(centers.low.lon, centers.low.lat, 0.56) : { visible: false },
-      high: centers.high ? projLonLat(centers.high.lon, centers.high.lat, 0.56) : { visible: false },
-      itczMid: projLonLat(82, midItczLat, 0.44)
+      thailand: projLonLat(103.6, 16.4, 0.34),
+      himalaya: projLonLat(86.0, 29.8, 0.18),
+      andaman: projLonLat(95.6, 10.2, 0.22),
+      gulf: projLonLat(101.8, 8.2, 0.22),
+      low: centers.low ? projLonLat(centers.low.lon, centers.low.lat, 0.36) : { visible: false },
+      high: centers.high ? projLonLat(centers.high.lon, centers.high.lat, 0.36) : { visible: false },
+      itczMid: projLonLat(81.5, midItczLat, 0.62)
     }
   };
 }

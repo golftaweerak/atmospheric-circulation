@@ -48,9 +48,52 @@ export function drawCleanLabel(ctx, text, sx, sy, bounds = null, opts = {}) {
   return drawBaseCleanLabel(ctx, text, sx, sy, bounds, { ...opts, palette: opts.palette || getCleanLabelColors(isDark) });
 }
 
+export function resetCanvasOverlayRects() {
+  if (typeof window !== 'undefined') window.__ggCanvasOverlayRects = [];
+}
+
+export function recordCanvasOverlayRect(rect) {
+  if (typeof window === 'undefined' || !rect) return;
+  if (!Array.isArray(window.__ggCanvasOverlayRects)) window.__ggCanvasOverlayRects = [];
+  if (window.__ggCanvasOverlayRects.length >= 160) return;
+  if (!Number.isFinite(rect.x) || !Number.isFinite(rect.y)) return;
+  window.__ggCanvasOverlayRects.push({
+    kind: rect.kind || 'label',
+    text: rect.text ? String(rect.text).slice(0, 40) : '',
+    x: Math.round(rect.x),
+    y: Math.round(rect.y),
+    w: Math.round(rect.w || 0),
+    h: Math.round(rect.h || 0),
+    priority: rect.priority ?? 1
+  });
+}
+
 export function flushCleanLabels(ctx, queue, bounds, opts = {}) {
   const isDark = opts.isDark !== false;
-  return flushBaseCleanLabels(ctx, queue, bounds, { ...opts, palette: opts.palette || getCleanLabelColors(isDark) });
+  const palette = opts.palette || getCleanLabelColors(isDark);
+  const measured = queue.map((item) => ({
+    ...item,
+    ...measureCleanLabel(ctx, item.text, item.opts)
+  }));
+  const placed = labelCollisionGuard(measured, bounds, {
+    minGap: opts.minGap ?? 4,
+    avoidCircles: opts.avoidCircles || [],
+    dropSecondaryOnOverlap: Boolean(opts.dropSecondary)
+  });
+  for (const item of placed) {
+    drawBaseCleanLabel(ctx, item.text, item.sx, item.sy, bounds, { ...item.opts, isDark, palette });
+    const align = item.opts?.align || 'center';
+    const left = align === 'left' ? item.sx : (align === 'right' ? item.sx - item.w : item.sx - item.w / 2);
+    recordCanvasOverlayRect({
+      kind: 'label',
+      text: item.text,
+      x: left,
+      y: item.sy - item.h / 2,
+      w: item.w,
+      h: item.h,
+      priority: item.opts?.priority ?? 1
+    });
+  }
 }
 
 export function drawArrow2D(ctx, x1, y1, x2, y2, color, width = 2.2, dash = null, headLen = 8) {
@@ -81,6 +124,7 @@ export function drawArrow2D(ctx, x1, y1, x2, y2, color, width = 2.2, dash = null
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+  recordCanvasOverlayRect({ kind: 'arrow', x: x2 - 4, y: y2 - 4, w: 8, h: 8 });
 }
 
 /**
@@ -421,24 +465,27 @@ export function drawLayeredBotanicalForest(ctx, x, y, w, h, { isDark = true, cle
 let backdropCache = { canvas: null, width: 0, height: 0, dpr: 0, isDark: null };
 
 function paintBackdrop(ctx, width, height, isDark) {
-  const grad = ctx.createRadialGradient(
-    width * 0.5, height * 0.42, 20,
-    width * 0.5, height * 0.5, Math.max(width, height) * 0.78
-  );
   if (isDark) {
+    const grad = ctx.createRadialGradient(
+      width * 0.5, height * 0.42, 20,
+      width * 0.5, height * 0.5, Math.max(width, height) * 0.78
+    );
     grad.addColorStop(0, '#0b1929');
     grad.addColorStop(0.58, '#060c19');
     grad.addColorStop(1, '#030712');
+    ctx.fillStyle = grad;
   } else {
-    grad.addColorStop(0, '#f8fafc');
-    grad.addColorStop(0.65, '#eef6f3');
-    grad.addColorStop(1, '#e1f0ea');
+    // Atmospheric sky gradient so white 3D clouds, snow & solar beams pop vividly in Light Mode!
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, '#cfe4fc');
+    grad.addColorStop(0.52, '#e8f2ff');
+    grad.addColorStop(1, '#f5f9ff');
+    ctx.fillStyle = grad;
   }
-  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
   // Subtle coordinate dot grid
-  ctx.fillStyle = isDark ? 'rgba(52, 211, 153, 0.08)' : 'rgba(5, 150, 105, 0.11)';
+  ctx.fillStyle = isDark ? 'rgba(52, 211, 153, 0.08)' : 'rgba(4, 120, 87, 0.08)';
   const step = 34;
   for (let x = step / 2; x < width; x += step) {
     for (let y = step / 2; y < height; y += step) {

@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=39';
-import { clamp } from '../core/physics-radiation.js?v=39';
+} from '../core/physics-ocean-enso.js?v=40';
+import { clamp } from '../core/physics-radiation.js?v=40';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=39';
+} from './canvas-labels.js?v=40';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -1757,12 +1757,12 @@ function renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts,
   if (rw.rendered) {
     const pPt = (lon, lat, r = 1.024) => rw.projectLatLon(lat, lon, r);
     const markers = [
-      [-21, 62.5, 'NADW จมตัว (น้ำเย็นเค็ม)', '#38bdf8', 0, -10],
-      [-34, -66, 'AABW ก้นสมุทร', '#818cf8', 0, 10],
-      [-155, 42, 'ลอยตัวแปซิฟิก', '#fbbf24', 0, -10],
-      [72, -15, 'ลอยตัวอินเดีย', '#fbbf24', 0, -10],
-      [-60, 26, 'อุ่นผิวพื้น (Gulf)', '#fb923c', 0, -6],
-      [-32, -12, 'เย็นลึก (NADW)', '#93c5fd', 0, 6]
+      [-21, 62.5, 'NADW จมตัว (น้ำเย็นเค็ม)', isDark ? '#38bdf8' : '#0369a1', 0, -24],
+      [-34, -66, 'AABW ก้นสมุทร', isDark ? '#818cf8' : '#4338ca', 0, 14],
+      [-155, 42, 'ลอยตัวแปซิฟิก', isDark ? '#fbbf24' : '#b45309', 0, -14],
+      [72, -15, 'ลอยตัวอินเดีย', isDark ? '#fbbf24' : '#b45309', 0, -14],
+      [-60, 26, 'อุ่นผิวพื้น (Gulf)', isDark ? '#fb923c' : '#c2410c', -54, -22],
+      [-32, -12, 'เย็นลึก (NADW)', isDark ? '#93c5fd' : '#1d4ed8', 46, 26]
     ];
     for (const [lon, lat, txt, col, dx, dy] of markers) {
       const p = pPt(lon, lat);
