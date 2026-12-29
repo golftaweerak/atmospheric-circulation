@@ -1,14 +1,15 @@
 /**
- * Atmospheric Circulation Phase 2 (v40) — Mode 2 Lazy 3D PBR Dioramas
- *   2A (cities):  Urban Heat Island / 2-City Thermal Air Columns & Closed Loop
- *   2A (monsoon): Asian Continent vs Indian Ocean Cross-Section (closed water walls + >= 0.46 tree margin)
+ * Atmospheric Circulation Phase 2 (v42) — Mode 2 Lazy 3D PBR Dioramas
+ *   2A (cities):  Urban Heat Island / 2-City Thermal Air Columns & Smooth Streamline Loop
+ *   2A (monsoon): Asian Continent vs Indian Ocean Cross-Section & Smooth Streamline Loop
  *   2B:           3D Isobaric Pressure Surface (Basin L / Dome H / Tilted Geostrophic)
- *                 + 4-Force 3D Vector Arrows & Spiral Flow Particles (Single & Dual NH/SH)
+ *                 + Scientific Slim 4-Force Vector Arrows & Spiral Wind Streaks (Single & Dual NH/SH)
  * Strict Guardrails:
  *   - Shares the single WebGL2 renderer owned by diorama-core.js (zero extra contexts)
  *   - Lazy singleton init on first 3D frame only
  *   - Zero internal rAF / setAnimationLoop
  *   - Zero ConeGeometry / CylinderGeometry / SphereGeometry
+ *   - Zero rigid pipe-and-cone circulation arrows (ZERO createFlowRibbon / updateFlowRibbon)
  *   - Night-safe PBR MeshStandardMaterial / MeshPhysicalMaterial + applySpriteDaylight
  *   - try/finally ACESFilmicToneMapping restoration
  */
@@ -25,10 +26,6 @@ import {
   getGlowDotTexture,
   getRainVeilTexture,
   getWaterRippleTexture,
-  createSlenderVector,
-  setSlenderVector,
-  createFlowRibbon,
-  updateFlowRibbon,
   buildHeightmapDiorama,
   positionOrbitCamera,
   projectWorldPt,
@@ -40,7 +37,95 @@ import {
   createInstancedForest,
   estimateTerrainSlope
 } from '../../share/realworld/diorama-core.js?v=10';
-import { sampleIsobarFieldVelocity } from '../core/physics-wind.js?v=41';
+
+export const SLIM_VECTOR_SPEC = Object.freeze({
+  shaftRadius: 0.022,
+  headRadius: 0.060,
+  headLength: 0.19
+});
+
+const _vecUp = new THREE.Vector3(0, 1, 0);
+const _vecDir = new THREE.Vector3();
+const _vecQuat = new THREE.Quaternion();
+let _slimShaftGeo = null;
+let _slimHeadGeo = null;
+
+function buildPrismGeo(rBot, rTop, height, sides = 8) {
+  const pos = [];
+  for (let i = 0; i < sides; i += 1) {
+    const a0 = (i / sides) * Math.PI * 2;
+    const a1 = ((i + 1) / sides) * Math.PI * 2;
+    const c0 = Math.cos(a0); const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1); const s1 = Math.sin(a1);
+    if (rTop > 1e-5) {
+      pos.push(
+        c0 * rBot, 0, s0 * rBot, c1 * rBot, 0, s1 * rBot, c1 * rTop, height, s1 * rTop,
+        c0 * rBot, 0, s0 * rBot, c1 * rTop, height, s1 * rTop, c0 * rTop, height, s0 * rTop
+      );
+    } else {
+      pos.push(c0 * rBot, 0, s0 * rBot, c1 * rBot, 0, s1 * rBot, 0, height, 0);
+      // Bottom cap so angled arrowheads look solid from below
+      pos.push(0, 0, 0, c1 * rBot, 0, s1 * rBot, c0 * rBot, 0, s0 * rBot);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function getSlimShaftGeo() {
+  if (!_slimShaftGeo) _slimShaftGeo = buildPrismGeo(SLIM_VECTOR_SPEC.shaftRadius, SLIM_VECTOR_SPEC.shaftRadius, 1.0, 8);
+  return _slimShaftGeo;
+}
+
+function getSlimHeadGeo() {
+  if (!_slimHeadGeo) _slimHeadGeo = buildPrismGeo(SLIM_VECTOR_SPEC.headRadius, 0, SLIM_VECTOR_SPEC.headLength, 8);
+  return _slimHeadGeo;
+}
+
+function createSlimScientificVector(colorHex, spec = SLIM_VECTOR_SPEC) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex,
+    emissive: colorHex,
+    emissiveIntensity: 0.24,
+    roughness: 0.30,
+    metalness: 0.14
+  });
+  const shaft = new THREE.Mesh(getSlimShaftGeo(), mat);
+  const head = new THREE.Mesh(getSlimHeadGeo(), mat);
+  group.add(shaft, head);
+  group.userData = { shaft, head, mat, spec };
+  return group;
+}
+
+function setSlimScientificVector(vecObj, ax, ay, az, bx, by, bz, colorHex = null) {
+  _vecDir.set(bx - ax, by - ay, bz - az);
+  const len = _vecDir.length();
+  if (len < 0.04) {
+    vecObj.visible = false;
+    return;
+  }
+  vecObj.visible = true;
+  const { shaft, head, mat, spec } = vecObj.userData;
+  const headScale = Math.min(1.0, (len * 0.36) / spec.headLength);
+  const effHeadLen = spec.headLength * headScale;
+  const shaftLen = Math.max(0.02, len - effHeadLen * 0.92);
+
+  vecObj.position.set(ax, ay, az);
+  _vecDir.normalize();
+  _vecQuat.setFromUnitVectors(_vecUp, _vecDir);
+  vecObj.quaternion.copy(_vecQuat);
+
+  shaft.scale.set(1, shaftLen, 1);
+  head.position.set(0, shaftLen, 0);
+  head.scale.set(headScale, headScale, headScale);
+  if (colorHex !== null) {
+    mat.color.setHex(colorHex);
+    mat.emissive.setHex(colorHex);
+  }
+}
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);
@@ -60,7 +145,9 @@ function applySpriteDaylight(mat, baseHex, atmo, nightFloor = 0.40) {
 function disposeObjectTree(root) {
   if (!root) return;
   root.traverse((obj) => {
-    if (obj.geometry) obj.geometry.dispose?.();
+    if (obj.geometry && obj.geometry !== _slimShaftGeo && obj.geometry !== _slimHeadGeo) {
+      obj.geometry.dispose?.();
+    }
     if (obj.material) {
       if (Array.isArray(obj.material)) obj.material.forEach((m) => m?.dispose?.());
       else obj.material.dispose?.();
@@ -95,6 +182,65 @@ function buildUnderShadedCloudGroup(count, xSpread, yBase, zSpread) {
     topSprites.push(tSp);
   }
   return { group, baseSprites, topSprites };
+}
+
+/**
+ * Smooth organic oval convection loop sampler (ZERO 90° rectangular corners!).
+ * Walks CCW when goRight (bottom L->R, right rises, top R->L, left sinks).
+ */
+function sampleSmoothClosedLoop(ph, xL, xR, yT, yB, _rIn, goRight) {
+  const cx = 0.5 * (xL + xR);
+  const rx = 0.5 * Math.max(0.2, xR - xL);
+  const cy = 0.5 * (yT + yB);
+  const ry = 0.5 * Math.max(0.2, yT - yB);
+  const p = ((ph % 1) + 1) % 1;
+  // Soft super-ellipse (p=1.65 -> very smooth organic oval with zero sharp bends!)
+  const ang = p * Math.PI * 2;
+  const ca = Math.cos(ang);
+  const sa = Math.sin(ang);
+  const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.82);
+  const sy = Math.sign(sa) * Math.pow(Math.abs(sa), 0.82);
+  let x = cx - sx * rx;
+  const y = cy - sy * ry;
+  // Classify thermodynamic leg smoothly
+  let leg = 'surface';
+  if (Math.abs(sa) >= Math.abs(ca)) {
+    leg = sa > 0 ? 'surface' : 'aloft';
+  } else {
+    leg = ca < 0 ? 'rise' : 'sink';
+  }
+  if (!goRight) x = xL + xR - x;
+  return { x, y, leg };
+}
+
+function getLoopLegColor(leg, isDark, out) {
+  if (leg === 'surface') out.setHex(isDark ? 0x38bdf8 : 0x0284c7);
+  else if (leg === 'rise') out.setHex(isDark ? 0xfb7185 : 0xdc2626);
+  else if (leg === 'aloft') out.setHex(isDark ? 0xfb923c : 0xea580c);
+  else out.setHex(isDark ? 0x60a5fa : 0x2563eb);
+  return out;
+}
+
+function createLoopStreamlineSystem(streakCount = 36, streakSegs = 6, beadCount = 28) {
+  const sGeo = new THREE.BufferGeometry();
+  const sVerts = streakCount * streakSegs * 2;
+  sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sVerts * 3), 3));
+  sGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sVerts * 3), 3));
+  const lines = new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.94, depthWrite: false
+  }));
+
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(beadCount * 3), 3));
+  bGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(beadCount * 3), 3));
+  const beads = new THREE.Points(bGeo, new THREE.PointsMaterial({
+    map: getGlowDotTexture(), vertexColors: true, size: 0.14, sizeAttenuation: true,
+    transparent: true, opacity: 0.92, depthWrite: false
+  }));
+
+  const group = new THREE.Group();
+  group.add(lines, beads);
+  return { group, lines, sGeo, beads, bGeo, streakCount, streakSegs, beadCount };
 }
 
 // Strict block bounds & inset tree specs (>= 0.46 margin!)
@@ -150,7 +296,7 @@ function buildCityCluster(cx, colorHex) {
 }
 
 // =========================================================================
-// 1. MODE 2A (CITIES / URBAN HEAT ISLAND) — 3D DIORAMA
+// 1. MODE 2A (CITIES / URBAN HEAT ISLAND) — 3D DIORAMA (STREAMLINE PARTICLES)
 // =========================================================================
 let citiesState = null;
 
@@ -184,7 +330,7 @@ function initCitiesScene() {
       new THREE.BoxGeometry(1.18, 1.0, 0.92),
       new THREE.MeshStandardMaterial({
         color: hex, emissive: hex, emissiveIntensity: 0.14,
-        transparent: true, opacity: 0.22, roughness: 0.4, depthWrite: false, side: THREE.DoubleSide
+        transparent: true, opacity: 0.20, roughness: 0.4, depthWrite: false, side: THREE.DoubleSide
       })
     );
     m.position.set(x, 0.6, 0);
@@ -197,27 +343,13 @@ function initCitiesScene() {
   const cloudBank = buildUnderShadedCloudGroup(6, 0.52, 1.88, 0.24);
   scene.add(cloudBank.group);
 
-  const surfRibbon = createFlowRibbon(0x0284c7, 0.028, 0.88);
-  const aloftRibbon = createFlowRibbon(0xea580c, 0.028, 0.88);
-  const riseRibbon = createFlowRibbon(0xdc2626, 0.026, 0.86);
-  const sinkRibbon = createFlowRibbon(0x2563eb, 0.026, 0.86);
-  scene.add(surfRibbon, aloftRibbon, riseRibbon, sinkRibbon);
-
-  const pCount = 24;
-  const pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pCount * 3), 3));
-  pGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pCount * 3), 3));
-  const pPts = new THREE.Points(pGeo, new THREE.PointsMaterial({
-    map: getGlowDotTexture(), vertexColors: true, size: 0.16, sizeAttenuation: true,
-    transparent: true, opacity: 0.92, depthWrite: false, blending: THREE.AdditiveBlending
-  }));
-  scene.add(pPts);
+  // Smooth multi-lane 3D streamline streaks + parcel beads (ZERO rigid pipe arrows!)
+  const loopStream = createLoopStreamlineSystem(36, 6, 28);
+  scene.add(loopStream.group);
 
   citiesState = {
     scene, camera, lights: { hemi, sun, rim },
-    leftCity, rightCity, colL, colR, cloudBank,
-    surfRibbon, aloftRibbon, riseRibbon, sinkRibbon,
-    pPts, pGeo, pCount, lastLoopKey: ''
+    leftCity, rightCity, colL, colR, cloudBank, loopStream
   };
   return citiesState;
 }
@@ -253,7 +385,7 @@ export function renderThermalCitiesDiorama3D(ctx, rect, info = {}, cameraOpts = 
   if (!neutral) {
     const warmX = goRight ? 1.48 : -1.48;
     const warmH = goRight ? hR : hL;
-    s.cloudBank.group.position.set(warmX, warmH - 1.66 + 0.14, 0);
+    s.cloudBank.group.position.set(warmX, warmH - 1.66 + 0.16, 0);
     for (let i = 0; i < s.cloudBank.topSprites.length; i += 1) {
       applySpriteDaylight(s.cloudBank.baseSprites[i].material, 0x6b7f99, atmo, 0.52);
       applySpriteDaylight(s.cloudBank.topSprites[i].material, 0xf8fafc, atmo, 0.55);
@@ -263,43 +395,63 @@ export function renderThermalCitiesDiorama3D(ctx, rect, info = {}, cameraOpts = 
   s.leftCity.mats.forEach((m) => m.color.setHex(neutral ? 0x475569 : (tL > tR ? 0x7c4a32 : 0x3f546d)));
   s.rightCity.mats.forEach((m) => m.color.setHex(neutral ? 0x475569 : (tR > tL ? 0x7c4a32 : 0x3f546d)));
 
-  const lKey = `${info.surfaceFlowDir}:${Math.round(hL * 20)}:${Math.round(hR * 20)}`;
-  if (lKey !== s.lastLoopKey) {
-    if (neutral) {
-      s.surfRibbon.visible = s.aloftRibbon.visible = s.riseRibbon.visible = s.sinkRibbon.visible = false;
-    } else {
-      const topY = Math.max(hL, hR) + 0.22;
-      const botY = 0.26;
-      const xH = goRight ? -1.18 : 1.18;
-      const xL = goRight ? 1.18 : -1.18;
-      updateFlowRibbon(s.surfRibbon, [[xH, botY, 0.56], [0, botY, 0.56], [xL, botY, 0.56]], 0x0284c7, 0.16, 12);
-      updateFlowRibbon(s.aloftRibbon, [[xL, topY, 0.56], [0, topY, 0.56], [xH, topY, 0.56]], 0xea580c, 0.16, 12);
-      updateFlowRibbon(s.riseRibbon, [[goRight ? 1.48 : -1.48, botY + 0.12, 0.56], [goRight ? 1.48 : -1.48, topY - 0.14, 0.56]], 0xdc2626, 0.15, 10);
-      updateFlowRibbon(s.sinkRibbon, [[goRight ? -1.48 : 1.48, topY - 0.14, 0.56], [goRight ? -1.48 : 1.48, botY + 0.12, 0.56]], 0x2563eb, 0.15, 10);
-    }
-    s.lastLoopKey = lKey;
-  }
-
-  s.pPts.visible = !neutral;
+  // Streamline loop arches cleanly ABOVE rooftops (tallest building ~0.62 -> botY in front corridor, rising outside/above roofs)
+  s.loopStream.group.visible = !neutral;
   if (!neutral) {
-    const pos = s.pGeo.attributes.position.array;
-    const col = s.pGeo.attributes.color.array;
-    const topY = Math.max(hL, hR) + 0.22;
-    const botY = 0.26;
-    const spd = 0.12 + clamp(info.windSpeedMs ?? 4, 0, 14) * 0.012;
-    for (let i = 0; i < s.pCount; i += 1) {
-      const u = (((i / s.pCount) + timeSec * spd) % 1 + 1) % 1;
-      let x = 0; let y = botY; let r = 0.25; let g = 0.78; let b = 1.0;
-      if (u < 0.30) { const f = u / 0.30; x = lerp(-1.42, 1.42, f); y = botY; r = 0.25; g = 0.78; b = 1.0; }
-      else if (u < 0.50) { const f = (u - 0.30) / 0.20; x = 1.42; y = lerp(botY, topY, f); r = 0.98; g = 0.42; b = 0.26; }
-      else if (u < 0.80) { const f = (u - 0.50) / 0.30; x = lerp(1.42, -1.42, f); y = topY; r = 0.98; g = 0.62; b = 0.28; }
-      else { const f = (u - 0.80) / 0.20; x = -1.42; y = lerp(topY, botY, f); r = 0.45; g = 0.70; b = 1.0; }
-      if (!goRight) x = -x;
-      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = 0.56;
-      col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
+    const topY = Math.max(hL, hR) + 0.30;
+    const botY = 0.28;
+    const spd = 0.11 + clamp(info.windSpeedMs ?? 4, 0, 14) * 0.011;
+    const sPos = s.loopStream.sGeo.attributes.position.array;
+    const sCol = s.loopStream.sGeo.attributes.color.array;
+    const cTmp = new THREE.Color();
+    const tailCol = new THREE.Color(isDark ? 0x0f172a : 0xdbeafe);
+    // Keep streamlines strictly in front of (z >= 0.58) or above (y >= 0.72) building clusters!
+    const zLanes = [0.58, 0.72, 0.84];
+    const sampleCityPt = (u, zLane, yOff) => {
+      const p = sampleSmoothClosedLoop(u, -1.46, 1.46, topY, botY + yOff, 0.5, goRight);
+      const nearCity = smoothstep(0.72, 1.25, Math.abs(p.x));
+      const safeY = zLane < 0.50 ? Math.max(p.y, 0.72 * nearCity) : p.y;
+      return { x: p.x, y: safeY, z: zLane, leg: p.leg };
+    };
+    let vp = 0; let cp = 0;
+    for (let i = 0; i < s.loopStream.streakCount; i += 1) {
+      const zLane = zLanes[i % zLanes.length];
+      const yOff = (i % 3) * 0.10;
+      const basePh = i / s.loopStream.streakCount + (i % 3) * 0.025;
+      const uHead = (basePh + timeSec * spd) % 1;
+      for (let seg = 0; seg < s.loopStream.streakSegs; seg += 1) {
+        const f0 = (seg + 1) / s.loopStream.streakSegs;
+        const f1 = seg / s.loopStream.streakSegs;
+        const p0 = sampleCityPt(uHead - f0 * 0.09, zLane, yOff);
+        const p1 = sampleCityPt(uHead - f1 * 0.09, zLane, yOff);
+        sPos[vp++] = p0.x; sPos[vp++] = p0.y; sPos[vp++] = p0.z;
+        sPos[vp++] = p1.x; sPos[vp++] = p1.y; sPos[vp++] = p1.z;
+        getLoopLegColor(p0.leg, isDark, cTmp);
+        const w0 = Math.pow(1 - f0, 1.15);
+        sCol[cp++] = lerp(tailCol.r, cTmp.r, w0);
+        sCol[cp++] = lerp(tailCol.g, cTmp.g, w0);
+        sCol[cp++] = lerp(tailCol.b, cTmp.b, w0);
+        getLoopLegColor(p1.leg, isDark, cTmp);
+        const w1 = Math.pow(1 - f1, 1.15);
+        sCol[cp++] = lerp(tailCol.r, cTmp.r, w1);
+        sCol[cp++] = lerp(tailCol.g, cTmp.g, w1);
+        sCol[cp++] = lerp(tailCol.b, cTmp.b, w1);
+      }
     }
-    s.pGeo.attributes.position.needsUpdate = true;
-    s.pGeo.attributes.color.needsUpdate = true;
+    s.loopStream.sGeo.attributes.position.needsUpdate = true;
+    s.loopStream.sGeo.attributes.color.needsUpdate = true;
+
+    const bPos = s.loopStream.bGeo.attributes.position.array;
+    const bCol = s.loopStream.bGeo.attributes.color.array;
+    for (let i = 0; i < s.loopStream.beadCount; i += 1) {
+      const u = ((i / s.loopStream.beadCount) + timeSec * spd) % 1;
+      const pt = sampleCityPt(u, zLanes[i % zLanes.length], (i % 3) * 0.10);
+      bPos[i * 3] = pt.x; bPos[i * 3 + 1] = pt.y; bPos[i * 3 + 2] = pt.z;
+      getLoopLegColor(pt.leg, isDark, cTmp);
+      bCol[i * 3] = cTmp.r; bCol[i * 3 + 1] = cTmp.g; bCol[i * 3 + 2] = cTmp.b;
+    }
+    s.loopStream.bGeo.attributes.position.needsUpdate = true;
+    s.loopStream.bGeo.attributes.color.needsUpdate = true;
   }
 
   const prevToneMapping = renderer.toneMapping;
@@ -337,7 +489,7 @@ export function renderThermalCitiesDiorama3D(ctx, rect, info = {}, cameraOpts = 
 }
 
 // =========================================================================
-// 2. MODE 2A (MONSOON) — 3D ASIAN CONTINENT VS INDIAN OCEAN CROSS-SECTION
+// 2. MODE 2A (MONSOON) — 3D ASIAN CONTINENT VS INDIAN OCEAN (STREAMLINES)
 // =========================================================================
 let monsoonSecState = null;
 
@@ -406,14 +558,13 @@ function initMonsoonSecScene() {
   rainSprites.forEach((sp) => rainGroup.add(sp));
   scene.add(rainGroup);
 
-  const surfRibbon = createFlowRibbon(0x0284c7, 0.030, 0.88);
-  const aloftRibbon = createFlowRibbon(0xea580c, 0.028, 0.86);
-  scene.add(surfRibbon, aloftRibbon);
+  // Smooth closed land-sea monsoon streamline streaks + parcel beads (ZERO rigid pipe arrows!)
+  const loopStream = createLoopStreamlineSystem(36, 6, 28);
+  scene.add(loopStream.group);
 
   monsoonSecState = {
     scene, camera, lights: { hemi, sun, rim },
-    mForest, rippleTex, cloudBank, rainGroup, rainSprites,
-    surfRibbon, aloftRibbon, lastKey: ''
+    mForest, rippleTex, cloudBank, rainGroup, rainSprites, loopStream, lastKey: ''
   };
   return monsoonSecState;
 }
@@ -452,15 +603,60 @@ export function renderMonsoonSectionDiorama3D(ctx, rect, info = {}, cameraOpts =
   const key = `${info.surfaceFlowDir}:${isSummer}`;
   if (key !== s.lastKey) {
     s.mForest.update(monsoonHeightFn, null, () => (isSummer ? 0xcbe8bc : 0xdcc68a));
-    if (isTrans) { s.surfRibbon.visible = s.aloftRibbon.visible = false; }
-    else if (isSummer) {
-      updateFlowRibbon(s.surfRibbon, [[1.6, 0.28, 0.56], [0, 0.28, 0.56], [-1.35, 0.48, 0.56]], 0x0284c7, 0.17, 14);
-      updateFlowRibbon(s.aloftRibbon, [[-1.35, 1.72, 0.56], [0, 1.76, 0.56], [1.55, 1.58, 0.56]], 0xea580c, 0.16, 14);
-    } else {
-      updateFlowRibbon(s.surfRibbon, [[-1.35, 0.48, 0.56], [0, 0.28, 0.56], [1.6, 0.28, 0.56]], 0x2563eb, 0.17, 14);
-      updateFlowRibbon(s.aloftRibbon, [[1.55, 1.72, 0.56], [0, 1.76, 0.56], [-1.35, 1.56, 0.56]], 0xea580c, 0.16, 14);
-    }
     s.lastKey = key;
+  }
+
+  s.loopStream.group.visible = !isTrans;
+  if (!isTrans) {
+    const goRight = !isSummer; // Winter: land (H) -> ocean (L) (+X)
+    const spd = 0.12 + clamp(info.windSpeedMs ?? 6, 0, 16) * 0.01;
+    const sPos = s.loopStream.sGeo.attributes.position.array;
+    const sCol = s.loopStream.sGeo.attributes.color.array;
+    const cTmp = new THREE.Color();
+    const tailCol = new THREE.Color(isDark ? 0x0f172a : 0xdbeafe);
+    const zLanes = [0.24, 0.48, 0.68];
+    const sampleMonPt = (u, zLane) => {
+      const p = sampleSmoothClosedLoop(u, -1.48, 1.56, 1.72, 0.38, 0.5, goRight);
+      const surfFloor = Math.max(0.06, monsoonHeightFn(p.x, zLane)) + 0.24;
+      return { x: p.x, y: Math.max(p.y, surfFloor), z: zLane, leg: p.leg };
+    };
+    let vp = 0; let cp = 0;
+    for (let i = 0; i < s.loopStream.streakCount; i += 1) {
+      const zLane = zLanes[i % zLanes.length] + (i % 2 === 0 ? 0.06 : -0.06);
+      const uHead = ((i / s.loopStream.streakCount) + timeSec * spd) % 1;
+      for (let seg = 0; seg < s.loopStream.streakSegs; seg += 1) {
+        const f0 = (seg + 1) / s.loopStream.streakSegs;
+        const f1 = seg / s.loopStream.streakSegs;
+        const p0 = sampleMonPt(uHead - f0 * 0.075, zLane);
+        const p1 = sampleMonPt(uHead - f1 * 0.075, zLane);
+        sPos[vp++] = p0.x; sPos[vp++] = p0.y; sPos[vp++] = p0.z;
+        sPos[vp++] = p1.x; sPos[vp++] = p1.y; sPos[vp++] = p1.z;
+        getLoopLegColor(p0.leg, isDark, cTmp);
+        const w0 = Math.pow(1 - f0, 1.15);
+        sCol[cp++] = lerp(tailCol.r, cTmp.r, w0);
+        sCol[cp++] = lerp(tailCol.g, cTmp.g, w0);
+        sCol[cp++] = lerp(tailCol.b, cTmp.b, w0);
+        getLoopLegColor(p1.leg, isDark, cTmp);
+        const w1 = Math.pow(1 - f1, 1.15);
+        sCol[cp++] = lerp(tailCol.r, cTmp.r, w1);
+        sCol[cp++] = lerp(tailCol.g, cTmp.g, w1);
+        sCol[cp++] = lerp(tailCol.b, cTmp.b, w1);
+      }
+    }
+    s.loopStream.sGeo.attributes.position.needsUpdate = true;
+    s.loopStream.sGeo.attributes.color.needsUpdate = true;
+
+    const bPos = s.loopStream.bGeo.attributes.position.array;
+    const bCol = s.loopStream.bGeo.attributes.color.array;
+    for (let i = 0; i < s.loopStream.beadCount; i += 1) {
+      const u = ((i / s.loopStream.beadCount) + timeSec * spd) % 1;
+      const pt = sampleMonPt(u, zLanes[i % zLanes.length]);
+      bPos[i * 3] = pt.x; bPos[i * 3 + 1] = pt.y; bPos[i * 3 + 2] = pt.z;
+      getLoopLegColor(pt.leg, isDark, cTmp);
+      bCol[i * 3] = cTmp.r; bCol[i * 3 + 1] = cTmp.g; bCol[i * 3 + 2] = cTmp.b;
+    }
+    s.loopStream.bGeo.attributes.position.needsUpdate = true;
+    s.loopStream.bGeo.attributes.color.needsUpdate = true;
   }
 
   const prevToneMapping = renderer.toneMapping;
@@ -497,15 +693,32 @@ export function renderMonsoonSectionDiorama3D(ctx, rect, info = {}, cameraOpts =
 }
 
 // =========================================================================
-// 3. MODE 2B — 3D ISOBARIC PRESSURE SURFACE & 4-FORCE BASIN
+// 3. MODE 2B — 3D ISOBARIC PRESSURE SURFACE & SLIM 4-FORCE BASIN
 // =========================================================================
 let isobarState = null;
 
 /**
+ * Single-Source-of-Truth local pressure evaluator in hPa at 3D basin point (x, z).
+ * GUARANTEES pressure ALWAYS decreases strictly in the direction of PGF (-∇P / ρ)
+ * across every mode: curved L, curved H, straight surface, and PGF = CF (NH & SH).
+ */
+export function evalIsobar3DPressureHpa(x, z, fs) {
+  const isLow = (fs?.pressureCenterType || 'L') === 'L';
+  const isStraight = Boolean(fs?.isStraightIsobars);
+  const gradHpa = fs?.pressureGradHpaPer100Km ?? 1.5;
+  const stepHpa = Math.max(2, Math.round(gradHpa * 2));
+  if (isStraight) {
+    const pgfX = fs?.forces?.pgf?.dir?.x ?? (isLow ? -1 : 1);
+    return 1007 - pgfX * (x / 1.15) * stepHpa;
+  }
+  const r2 = x * x + z * z;
+  const span = stepHpa * 2;
+  const fall = 1 - Math.exp(-r2 / 0.88);
+  return isLow ? 1000 + span * fall : 1020 - span * fall;
+}
+
+/**
  * Pure Single-Source-of-Truth 3D force vector builder for Mode 2B.
- * Maps 2D computeWindForces() output directly into the 3D XZ horizontal plane
- * (+X East, -Z North, +Z South). Zero DOM/WebGL dependencies so unit tests and
- * Gate 13 can import and verify exact vector parity directly.
  */
 export function computeIsobar3DVectors(fs) {
   const isLow = (fs?.pressureCenterType || 'L') === 'L';
@@ -532,13 +745,9 @@ export function computeIsobar3DVectors(fs) {
   const hasFric = !isUpper && fricMag > 1e-7;
   const hasCent = !fs?.isStraightIsobars && !isEq && centMag > 1e-7;
 
-  // Cross-isobar angle measured directly from windDir3 relative to isobar tangent (0, 0, ±1)
   const crossIsobarAngleDeg = Number(
     (Math.asin(clamp(Math.abs(windDir3.x), 0, 1)) * (180 / Math.PI)).toFixed(2)
   );
-
-  // In Three.js (+X right, +Y up, +Z toward viewer): increasing angle in (cos a, sin a)
-  // rotates CW when viewed from +Y! So CCW requires -1 and CW requires +1.
   const particleTangSign = fs?.rotationSense === 'CCW' ? -1 : (fs?.rotationSense === 'CW' ? 1 : 0);
 
   return {
@@ -562,13 +771,11 @@ export function computeIsobar3DVectors(fs) {
 function buildBasinRig() {
   const group = new THREE.Group();
 
-  // Deep solid geological base slab (0.46 height closed on all sides)
   const baseSlab = buildHeightmapDiorama(-1.7, 1.7, -1.7, 1.7, 12, 12, () => -0.02, -0.48, (_x, _y, _z, _s, out) => {
     lerpColorHex([34, 48, 66], [24, 34, 48], 0.5, out);
   });
   group.add(baseSlab.group);
 
-  // Translucent dynamic isobaric surface (funnel L, dome H, or tilted ramp)
   const surfGeo = new THREE.PlaneGeometry(3.2, 3.2, 32, 32);
   surfGeo.rotateX(-Math.PI * 0.5);
   surfGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(surfGeo.attributes.position.count * 3), 3));
@@ -577,7 +784,6 @@ function buildBasinRig() {
   });
   group.add(new THREE.Mesh(surfGeo, surfMat));
 
-  // 4 crisp isobar contour rings
   const contourGroup = new THREE.Group();
   const contourLines = [];
   for (let i = 0; i < 4; i += 1) {
@@ -591,54 +797,54 @@ function buildBasinRig() {
   }
   group.add(contourGroup);
 
-  // 8 radial meridian depth ribs hugging the surface so L funnel / H dome reads immediately as 3D
   const ribGeo = new THREE.BufferGeometry();
   const ribSegs = 12;
-  const ribVertCount = 8 * ribSegs * 2;
-  ribGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ribVertCount * 3), 3));
-  const ribMat = new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.34 });
-  const depthRibs = new THREE.LineSegments(ribGeo, ribMat);
+  ribGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * ribSegs * 2 * 3), 3));
+  const depthRibs = new THREE.LineSegments(ribGeo, new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.34 }));
   group.add(depthRibs);
 
-  // 4 corner vertical reference posts connecting base slab (y=0) to pressure surface corners
   const postGeo = new THREE.BufferGeometry();
   postGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 2 * 3), 3));
-  const postMat = new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.48 });
-  const cornerPosts = new THREE.LineSegments(postGeo, postMat);
+  const cornerPosts = new THREE.LineSegments(postGeo, new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.48 }));
   group.add(cornerPosts);
 
   const parcel = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.072, 2),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x0284c7, emissiveIntensity: 0.42, roughness: 0.25 })
+    new THREE.IcosahedronGeometry(0.068, 2),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x0284c7, emissiveIntensity: 0.40, roughness: 0.25 })
   );
   group.add(parcel);
 
-  const vecPgf = createSlenderVector(0xdc2626, 0.028, 0.16);
-  const vecCor = createSlenderVector(0x0284c7, 0.028, 0.16);
-  const vecFric = createSlenderVector(0xea580c, 0.028, 0.16);
-  const vecWind = createSlenderVector(0x059669, 0.032, 0.18);
-  const vecCent = createSlenderVector(0xd97706, 0.022, 0.14);
+  // Slim scientific FBD vector arrows (shaftRadius=0.022, headRadius=0.060, headLength=0.19)
+  const vecPgf = createSlimScientificVector(0xdc2626);
+  const vecCor = createSlimScientificVector(0x0284c7);
+  const vecFric = createSlimScientificVector(0xea580c);
+  const vecWind = createSlimScientificVector(0x059669);
+  const vecCent = createSlimScientificVector(0xd97706);
   group.add(vecPgf, vecCor, vecFric, vecWind, vecCent);
 
-  // Symmetric under-shaded storm clouds centered tightly over L
-  const stormClouds = buildUnderShadedCloudGroup(7, 0.40, 1.18, 0.38);
+  const stormClouds = buildUnderShadedCloudGroup(7, 0.40, 1.22, 0.38);
   group.add(stormClouds.group);
 
-  // Translucent blue-violet helical rising flow (L) / soft amber subsiding flow (H), separated from red PGF!
-  const vertRibbon = createFlowRibbon(0x6366f1, 0.028, 0.72);
-  group.add(vertRibbon);
+  // Soft helical vertical motion wisps (NO stubby vertical cone poking into H / L!)
+  const wispCount = 36;
+  const wGeo = new THREE.BufferGeometry();
+  wGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wispCount * 3), 3));
+  wGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wispCount * 3), 3));
+  const vertWisps = new THREE.Points(wGeo, new THREE.PointsMaterial({
+    map: getGlowDotTexture(), vertexColors: true, size: 0.11, sizeAttenuation: true,
+    transparent: true, opacity: 0.72, depthWrite: false
+  }));
+  group.add(vertWisps);
 
-  // 3D curved wind streaks (48 streaks x 6 segments = 576 vertices, zero per-frame allocations)
+  // 3D curved wind streaks (48 streaks x 6 segments = 576 vertices)
   const streakCount = 48;
   const streakSegs = 6;
   const sGeo = new THREE.BufferGeometry();
-  const sVertCount = streakCount * streakSegs * 2;
-  sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sVertCount * 3), 3));
-  sGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sVertCount * 3), 3));
-  const sMat = new THREE.LineBasicMaterial({
+  sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(streakCount * streakSegs * 2 * 3), 3));
+  sGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(streakCount * streakSegs * 2 * 3), 3));
+  const streakLines = new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({
     vertexColors: true, transparent: true, opacity: 0.96, depthWrite: false
-  });
-  const streakLines = new THREE.LineSegments(sGeo, sMat);
+  }));
   group.add(streakLines);
 
   const seeds = new Float32Array(streakCount * 3);
@@ -651,20 +857,23 @@ function buildBasinRig() {
   return {
     group, surfGeo, surfMat, contourGroup, contourLines, depthRibs, cornerPosts,
     parcel, vecPgf, vecCor, vecFric, vecWind, vecCent,
-    stormClouds, vertRibbon, streakLines, sGeo, streakCount, streakSegs, seeds, lastSurfKey: ''
+    stormClouds, vertWisps, wGeo, wispCount, streakLines, sGeo, streakCount, streakSegs, seeds, lastSurfKey: ''
   };
 }
 
-function evalPressureSurfaceY(x, z, isLow, isStraight, gradNorm) {
-  if (isStraight) {
-    // Low pressure sits on -X when isLow (matching PGF=-X) and on +X when isHigh (matching PGF=+X)
-    const slope = (isLow ? 0.36 : -0.36) * (0.78 + gradNorm * 0.22);
-    return clamp(0.48 + (x / 1.6) * slope, 0.08, 0.88);
+function evalPressureSurfaceY(x, z, fs) {
+  const gradHpa = fs?.pressureGradHpaPer100Km ?? 1.5;
+  const stepHpa = Math.max(2, Math.round(gradHpa * 2));
+  const p = evalIsobar3DPressureHpa(x, z, fs);
+  if (fs?.isStraightIsobars) {
+    const pMin = 1007 - (1.6 / 1.15) * stepHpa;
+    const pMax = 1007 + (1.6 / 1.15) * stepHpa;
+    return clamp(lerp(0.12, 0.84, (p - pMin) / Math.max(0.5, pMax - pMin)), 0.08, 0.88);
   }
-  const r2 = x * x + z * z;
-  const amp = 0.56 + gradNorm * 0.24;
-  if (isLow) return Math.max(0.06, 0.84 - amp * Math.exp(-r2 / 0.88));
-  return Math.min(0.92, 0.12 + amp * Math.exp(-r2 / 0.88));
+  const isLow = (fs?.pressureCenterType || 'L') === 'L';
+  const span = Math.max(1, stepHpa * 2);
+  const t = isLow ? clamp((p - 1000) / span, 0, 1) : clamp((p - (1020 - span)) / span, 0, 1);
+  return lerp(isLow ? 0.08 : 0.14, isLow ? 0.86 : 0.90, t);
 }
 
 function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
@@ -672,8 +881,9 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
   const isStraight = Boolean(fs.isStraightIsobars);
   const gradHpa = fs.pressureGradHpaPer100Km ?? 1.5;
   const gradNorm = clamp((gradHpa - 0.5) / 3.5, 0, 1);
+  const pgfX = fs.forces?.pgf?.dir?.x ?? (isLow ? -1 : 1);
 
-  const sKey = `${isLow}:${isStraight}:${Math.round(gradNorm * 25)}:${opts.showIso}:${opts.isDark}`;
+  const sKey = `${isLow}:${isStraight}:${pgfX.toFixed(1)}:${Math.round(gradNorm * 25)}:${opts.showIso}:${opts.isDark}`;
   if (sKey !== rig.lastSurfKey) {
     const pos = rig.surfGeo.attributes.position;
     const col = rig.surfGeo.attributes.color;
@@ -681,10 +891,10 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     for (let i = 0; i < pos.count; i += 1) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const y = evalPressureSurfaceY(x, z, isLow, isStraight, gradNorm);
+      const y = evalPressureSurfaceY(x, z, fs);
       pos.setY(i, y);
       const t = clamp((y - 0.08) / 0.78, 0, 1);
-      if (isLow) lerpColorHex([220, 62, 62], [59, 130, 214], t, cTmp);
+      if (isLow || isStraight) lerpColorHex([220, 62, 62], [59, 130, 214], t, cTmp);
       else lerpColorHex([37, 82, 148], [56, 189, 248], t, cTmp);
       col.setXYZ(i, cTmp.r, cTmp.g, cTmp.b);
     }
@@ -701,21 +911,19 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
           let x = 0; let z = 0;
           if (isStraight) { x = lerp(-1.15, 1.15, ci / 3); z = lerp(-1.54, 1.54, k / nSeg); }
           else { const rr = 0.36 + ci * 0.35; const ang = (k / nSeg) * Math.PI * 2; x = Math.cos(ang) * rr; z = Math.sin(ang) * rr; }
-          lPos[k * 3] = x; lPos[k * 3 + 1] = evalPressureSurfaceY(x, z, isLow, isStraight, gradNorm) + 0.014; lPos[k * 3 + 2] = z;
+          lPos[k * 3] = x; lPos[k * 3 + 1] = evalPressureSurfaceY(x, z, fs) + 0.014; lPos[k * 3 + 2] = z;
         }
         line.geometry.attributes.position.needsUpdate = true;
         line.material.color.setHex(opts.isDark ? 0xe2e8f0 : 0x0f172a);
       }
     }
 
-    // Radial / cross-slope depth ribs
     const rArr = rig.depthRibs.geometry.attributes.position.array;
     const rSegs = 12;
     let ptr = 0;
     for (let ri = 0; ri < 8; ri += 1) {
       for (let k = 0; k < rSegs; k += 1) {
-        const t0 = k / rSegs;
-        const t1 = (k + 1) / rSegs;
+        const t0 = k / rSegs; const t1 = (k + 1) / rSegs;
         let x0; let z0; let x1; let z1;
         if (isStraight) {
           const zc = lerp(-1.42, 1.42, ri / 7);
@@ -723,51 +931,48 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
           x1 = lerp(-1.55, 1.55, t1); z1 = zc;
         } else {
           const ang = (ri / 8) * Math.PI * 2;
-          const r0 = lerp(0.12, 1.50, t0);
-          const r1 = lerp(0.12, 1.50, t1);
+          const r0 = lerp(0.12, 1.50, t0); const r1 = lerp(0.12, 1.50, t1);
           x0 = Math.cos(ang) * r0; z0 = Math.sin(ang) * r0;
           x1 = Math.cos(ang) * r1; z1 = Math.sin(ang) * r1;
         }
-        rArr[ptr++] = x0; rArr[ptr++] = evalPressureSurfaceY(x0, z0, isLow, isStraight, gradNorm) + 0.008; rArr[ptr++] = z0;
-        rArr[ptr++] = x1; rArr[ptr++] = evalPressureSurfaceY(x1, z1, isLow, isStraight, gradNorm) + 0.008; rArr[ptr++] = z1;
+        rArr[ptr++] = x0; rArr[ptr++] = evalPressureSurfaceY(x0, z0, fs) + 0.008; rArr[ptr++] = z0;
+        rArr[ptr++] = x1; rArr[ptr++] = evalPressureSurfaceY(x1, z1, fs) + 0.008; rArr[ptr++] = z1;
       }
     }
     rig.depthRibs.geometry.attributes.position.needsUpdate = true;
     rig.depthRibs.material.color.setHex(opts.isDark ? 0xcbd5e1 : 0x1e293b);
 
-    // 4 corner vertical reference posts from base slab up to surface corners
     const cArr = rig.cornerPosts.geometry.attributes.position.array;
     const corners = [[-1.58, -1.58], [1.58, -1.58], [1.58, 1.58], [-1.58, 1.58]];
     let cp = 0;
     for (const [cx, cz] of corners) {
       cArr[cp++] = cx; cArr[cp++] = -0.02; cArr[cp++] = cz;
-      cArr[cp++] = cx; cArr[cp++] = evalPressureSurfaceY(cx, cz, isLow, isStraight, gradNorm); cArr[cp++] = cz;
+      cArr[cp++] = cx; cArr[cp++] = evalPressureSurfaceY(cx, cz, fs); cArr[cp++] = cz;
     }
     rig.cornerPosts.geometry.attributes.position.needsUpdate = true;
     rig.cornerPosts.material.color.setHex(opts.isDark ? 0x94a3b8 : 0x334155);
-
-    // Separate vertical motion ribbon well clear of red PGF!
-    if (!isStraight) {
-      if (isLow) {
-        // Soft blue-violet rising helical spiral lifted above PGF vector tip
-        updateFlowRibbon(
-          rig.vertRibbon,
-          [[-0.08, 0.44, 0.08], [0.08, 0.68, -0.06], [-0.06, 0.94, -0.08], [0.0, 1.24, 0.0]],
-          0x6366f1, 0.16, 18
-        );
-      } else {
-        // Soft amber subsiding column onto dome crest
-        updateFlowRibbon(
-          rig.vertRibbon,
-          [[0.0, 1.26, 0.0], [0.06, 1.06, 0.06], [0.0, 0.88, 0.0]],
-          0xf59e0b, 0.15, 12
-        );
-      }
-      rig.vertRibbon.visible = true;
-    } else {
-      rig.vertRibbon.visible = false;
-    }
     rig.lastSurfKey = sKey;
+  }
+
+  // Soft helical vertical particle wisps surrounding center (NO solid cone poking H/L!)
+  rig.vertWisps.visible = !isStraight;
+  if (!isStraight) {
+    const wPos = rig.wGeo.attributes.position.array;
+    const wCol = rig.wGeo.attributes.color.array;
+    const tangSign = fs.rotationSense === 'CCW' ? -1 : (fs.rotationSense === 'CW' ? 1 : 0);
+    for (let i = 0; i < rig.wispCount; i += 1) {
+      const u = ((i / rig.wispCount) + timeSec * 0.22) % 1;
+      const frac = isLow ? u : 1 - u;
+      const rad = lerp(0.24, 0.36, Math.sin(frac * Math.PI));
+      const ang = (i * 2.399963) + tangSign * u * 3.1;
+      wPos[i * 3] = Math.cos(ang) * rad;
+      wPos[i * 3 + 1] = lerp(isLow ? 0.32 : 0.88, 1.24, frac);
+      wPos[i * 3 + 2] = Math.sin(ang) * rad;
+      if (isLow) { wCol[i * 3] = 0.39; wCol[i * 3 + 1] = 0.40; wCol[i * 3 + 2] = 0.95; }
+      else { wCol[i * 3] = 0.96; wCol[i * 3 + 1] = 0.62; wCol[i * 3 + 2] = 0.08; }
+    }
+    rig.wGeo.attributes.position.needsUpdate = true;
+    rig.wGeo.attributes.color.needsUpdate = true;
   }
 
   const showCloud = Boolean(opts.showStormClouds && isLow && !isStraight && !fs.isEquatorial);
@@ -780,10 +985,9 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     }
   }
 
-  // Parcel placed inward enough so CF vector & label stay strictly inside the [-1.7..1.7] block
   const px = isStraight ? 0 : 0.72;
   const pz = 0;
-  const py = evalPressureSurfaceY(px, pz, isLow, isStraight, gradNorm) + 0.09;
+  const py = evalPressureSurfaceY(px, pz, fs) + 0.09;
   rig.parcel.position.set(px, py, pz);
 
   const vecs = computeIsobar3DVectors(fs);
@@ -795,19 +999,18 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
   const centTip = vecs.centripetal ? toTip(vecs.centripetal) : null;
 
   if (opts.showForces) {
-    setSlenderVector(rig.vecPgf, px, py, pz, pgfTip[0], pgfTip[1], pgfTip[2], vecs.pgf.colorHex);
-    if (vecs.coriolis) setSlenderVector(rig.vecCor, px, py, pz, corTip[0], corTip[1], corTip[2], vecs.coriolis.colorHex);
+    setSlimScientificVector(rig.vecPgf, px, py, pz, pgfTip[0], pgfTip[1], pgfTip[2], vecs.pgf.colorHex);
+    if (vecs.coriolis) setSlimScientificVector(rig.vecCor, px, py, pz, corTip[0], corTip[1], corTip[2], vecs.coriolis.colorHex);
     else rig.vecCor.visible = false;
-    if (vecs.friction) setSlenderVector(rig.vecFric, px, py, pz, fricTip[0], fricTip[1], fricTip[2], vecs.friction.colorHex);
+    if (vecs.friction) setSlimScientificVector(rig.vecFric, px, py, pz, fricTip[0], fricTip[1], fricTip[2], vecs.friction.colorHex);
     else rig.vecFric.visible = false;
-    setSlenderVector(rig.vecWind, px, py, pz, windTip[0], windTip[1], windTip[2], vecs.wind.colorHex);
-    if (vecs.centripetal) setSlenderVector(rig.vecCent, px, py, pz, centTip[0], centTip[1], centTip[2], vecs.centripetal.colorHex);
+    setSlimScientificVector(rig.vecWind, px, py, pz, windTip[0], windTip[1], windTip[2], vecs.wind.colorHex);
+    if (vecs.centripetal) setSlimScientificVector(rig.vecCent, px, py, pz, centTip[0], centTip[1], centTip[2], vecs.centripetal.colorHex);
     else rig.vecCent.visible = false;
   } else {
     rig.vecPgf.visible = rig.vecCor.visible = rig.vecFric.visible = rig.vecWind.visible = rig.vecCent.visible = false;
   }
 
-  // 3D curved wind streaks following exact chirality & cross-isobar angle!
   const sPos = rig.sGeo.attributes.position.array;
   const sCol = rig.sGeo.attributes.color.array;
   const crossRad = vecs.crossIsobarAngleDeg * (Math.PI / 180);
@@ -815,8 +1018,7 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     ? (isLow ? [52, 211, 153] : [56, 189, 248])
     : (isLow ? [6, 95, 70] : [7, 89, 133]);
   const tailRgb = opts.isDark ? [15, 23, 42] : [226, 238, 250];
-  let vp = 0;
-  let cp = 0;
+  let vp = 0; let cp = 0;
   const sampleStreakPt = (i, uFrac) => {
     if (isStraight) {
       const colLane = lerp(-1.12, 1.12, (i % 6) / 5);
@@ -826,18 +1028,17 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
       const xShift = vecs.wind.dir.x * (u - 0.5) * 0.55;
       const x = clamp(colLane + xShift, -1.46, 1.46);
       const z = lerp(-1.42, 1.42, zSign > 0 ? u : 1 - u);
-      return [x, evalPressureSurfaceY(x, z, isLow, isStraight, gradNorm) + 0.055, z];
+      return [x, evalPressureSurfaceY(x, z, fs) + 0.055, z];
     }
     const baseAng = rig.seeds[i * 3];
     const baseRad = rig.seeds[i * 3 + 1];
     const uHead = ((rig.seeds[i * 3 + 2] + timeSec * 0.24) % 1 + 1) % 1;
-    const arcSpan = 0.42;
-    const u = uHead - uFrac * arcSpan;
+    const u = uHead - uFrac * 0.42;
     const ang = baseAng + vecs.particleTangSign * u * 2.15;
     const rad = clamp(baseRad + (isLow ? -1 : 1) * Math.sin(crossRad) * u * 0.56, 0.22, 1.46);
     const x = Math.cos(ang) * rad;
     const z = Math.sin(ang) * rad;
-    return [x, evalPressureSurfaceY(x, z, isLow, isStraight, gradNorm) + 0.055, z];
+    return [x, evalPressureSurfaceY(x, z, fs) + 0.055, z];
   };
   for (let i = 0; i < rig.streakCount; i += 1) {
     for (let s = 0; s < rig.streakSegs; s += 1) {
@@ -847,8 +1048,7 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
       const p1 = sampleStreakPt(i, f1);
       sPos[vp++] = p0[0]; sPos[vp++] = p0[1]; sPos[vp++] = p0[2];
       sPos[vp++] = p1[0]; sPos[vp++] = p1[1]; sPos[vp++] = p1[2];
-      const w0 = Math.pow(1 - f0, 1.25);
-      const w1 = Math.pow(1 - f1, 1.25);
+      const w0 = Math.pow(1 - f0, 1.25); const w1 = Math.pow(1 - f1, 1.25);
       sCol[cp++] = lerp(tailRgb[0], baseRgb[0], w0) / 255;
       sCol[cp++] = lerp(tailRgb[1], baseRgb[1], w0) / 255;
       sCol[cp++] = lerp(tailRgb[2], baseRgb[2], w0) / 255;
@@ -866,7 +1066,6 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     return projectWorldPt(v.x, v.y, v.z, camera, rect, new THREE.Vector3());
   };
 
-  // Compute tight projected screen bounding box of the 3D basin block
   const boundPts = [
     [-1.7, -0.48, -1.7], [1.7, -0.48, -1.7], [1.7, -0.48, 1.7], [-1.7, -0.48, 1.7],
     [-1.65, 0.92, -1.65], [1.65, 0.92, -1.65], [1.65, 0.92, 1.65], [-1.65, 0.92, 1.65]
@@ -878,44 +1077,40 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     maxY: Math.max(...boundPts.map((p) => p.sy))
   };
 
-  // Numeric hPa contour tick labels on the -X front-left quadrant (away from parcel vectors!)
-  const stepHpa = Math.max(2, Math.round(gradHpa * 2));
+  // Derive numeric hPa labels DIRECTLY from evalIsobar3DPressureHpa (100% locked to PGF & slope!)
   const isobarLabels = [];
   if (opts.showIso) {
     if (isStraight) {
-      const baseP = 1004;
-      for (let ci = 0; ci < 3; ci += 1) {
-        const lx = lerp(-1.15, 1.15, ci / 2);
+      for (const lx of [-1.15, 0, 1.15]) {
         const lz = 1.28;
-        // Match evalPressureSurfaceY slope: Low (-X) for isLow, High (-X) for isHigh
-        const pVal = isLow ? baseP + ci * stepHpa : baseP + (2 - ci) * stepHpa;
+        const pVal = Math.round(evalIsobar3DPressureHpa(lx, lz, fs));
         isobarLabels.push({
-          ...projLocal(lx, evalPressureSurfaceY(lx, lz, isLow, isStraight, gradNorm) + 0.04, lz),
+          ...projLocal(lx, evalPressureSurfaceY(lx, lz, fs) + 0.04, lz),
           text: `${pVal} hPa`
         });
       }
     } else {
-      const ringRadii = [0.36, 0.71, 1.41];
-      ringRadii.forEach((rr, idx) => {
-        const lx = -rr * 0.86;
-        const lz = rr * 0.50;
-        const pVal = isLow ? 1000 + idx * stepHpa : 1020 - idx * stepHpa;
+      for (const rr of [0.36, 0.71, 1.41]) {
+        const lx = -rr * 0.86; const lz = rr * 0.50;
+        const pVal = Math.round(evalIsobar3DPressureHpa(lx, lz, fs));
         isobarLabels.push({
-          ...projLocal(lx, evalPressureSurfaceY(lx, lz, isLow, isStraight, gradNorm) + 0.04, lz),
+          ...projLocal(lx, evalPressureSurfaceY(lx, lz, fs) + 0.04, lz),
           text: `${pVal} hPa`
         });
-      });
+      }
     }
   }
 
   return {
-    center: projLocal(0, evalPressureSurfaceY(0, 0, isLow, isStraight, gradNorm) + 0.14, 0),
+    center: projLocal(0, evalPressureSurfaceY(0, 0, fs) + 0.14, 0),
     parcel: projLocal(px, py, pz),
     pgfTip: projLocal(pgfTip[0] - vecs.pgf.dir.x * 0.18, py + 0.08, pgfTip[2] - vecs.pgf.dir.z * 0.18),
     corTip: corTip ? projLocal(corTip[0] * 0.86 + px * 0.14, py + 0.06, corTip[2] * 0.86 + pz * 0.14) : null,
     fricTip: fricTip ? projLocal(fricTip[0] * 0.90 + px * 0.10, py + 0.05, fricTip[2] * 0.90 + pz * 0.10) : null,
     windTip: projLocal(windTip[0] * 0.92 + px * 0.08, py + 0.06, windTip[2] * 0.92 + pz * 0.08),
     topWeather: projLocal(0, isLow ? 1.28 : 1.22, 0),
+    highEdge: isStraight ? projLocal(-pgfX * 1.18, evalPressureSurfaceY(-pgfX * 1.18, -1.08, fs) + 0.12, -1.08) : null,
+    lowEdge: isStraight ? projLocal(pgfX * 1.18, evalPressureSurfaceY(pgfX * 1.18, -1.08, fs) + 0.12, -1.08) : null,
     isobarLabels,
     basinBounds
   };

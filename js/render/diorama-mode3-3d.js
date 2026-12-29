@@ -24,8 +24,6 @@ import {
   getGlowDotTexture,
   getRainVeilTexture,
   getWaterRippleTexture,
-  createFlowRibbon,
-  updateFlowRibbon,
   buildHeightmapDiorama,
   positionOrbitCamera,
   projectWorldPt,
@@ -41,7 +39,7 @@ import {
   computeAsiaMonsoonTroughLat,
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=41';
+} from '../core/physics-circulation3d.js?v=42';
 
 const LON_MIN = 65;
 const LON_MAX = 125;
@@ -363,12 +361,23 @@ function initAsiaScene() {
   const lowBeacon = makeBeacon(0xdc2626);
   const highBeacon = makeBeacon(0x2563eb);
 
-  // 3D Flow Ribbons (4 major seasonal monsoon trajectories)
-  const ribbons = [0, 1, 2, 3].map(() => {
-    const r = createFlowRibbon(0x0284c7, 0.023, 0.88);
-    scene.add(r);
-    return r;
-  });
+  // Smooth curved 3D monsoon streamline streaks (84 RK2 curves x 6 segments — ZERO rigid pipe arrows!)
+  const sCount = 84;
+  const sSegs = 6;
+  const sGeo = new THREE.BufferGeometry();
+  sGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sCount * sSegs * 2 * 3), 3));
+  sGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(sCount * sSegs * 2 * 3), 3));
+  const streamLines = new THREE.LineSegments(sGeo, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.90, depthWrite: false
+  }));
+  scene.add(streamLines);
+
+  const sSeeds = new Float32Array(sCount * 3);
+  for (let i = 0; i < sCount; i += 1) {
+    sSeeds[i * 3] = lerp(LON_MIN + 2, LON_MAX - 2, (i * 0.6180339887) % 1);
+    sSeeds[i * 3 + 1] = lerp(LAT_MIN + 2, LAT_MAX - 2, (i * 0.7548776662) % 1);
+    sSeeds[i * 3 + 2] = (i * 0.371) % 1;
+  }
 
   // High-density GPU monsoon airflow particles
   const pCount = 340;
@@ -398,7 +407,8 @@ function initAsiaScene() {
     scene, camera, lights: { hemi, sun, rim },
     geoReady: mask.geoReady, rippleTex, heightFn,
     itczClouds, itczLine, rainSW, rainNE, lowBeacon, highBeacon,
-    ribbons, pPts, pGeo, pMat, pBuf, pCount, lastKey: '', lastTime: -1
+    streamLines, sGeo, sCount, sSegs, sSeeds,
+    pPts, pGeo, pMat, pBuf, pCount, lastKey: '', lastTime: -1
   };
   return asiaState;
 }
@@ -476,25 +486,62 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
       s.highBeacon.visible = true;
     } else s.highBeacon.visible = false;
 
-    const seeds = isSW
-      ? [[76, 4], [86, 6], [92, 8], [100, 3]]
-      : (isNE ? [[114, 24], [108, 22], [103, 18], [98, 20]] : [[82, 10], [92, 12], [102, 12], [112, 14]]);
-    const ribCol = isSW ? (isDark ? 0x38bdf8 : 0x0284c7) : (isNE ? (isDark ? 0x93c5fd : 0x2563eb) : 0xd97706);
-    for (let ri = 0; ri < s.ribbons.length; ri += 1) {
-      let [lo, la] = seeds[ri];
-      const pts = [];
-      for (let st = 0; st < 7; st += 1) {
-        const [rx, rz] = lonLatToXZ(lo, la);
-        pts.push([rx, Math.max(0.14, s.heightFn(rx, rz)) + 0.16, rz]);
-        const v = sampleAsiaMonsoonWind(la, lo, monthIdx, mStr);
-        const sp = Math.hypot(v.u, v.v) || 1;
-        lo = clamp(lo + (v.u / sp) * 2.5, LON_MIN + 1, LON_MAX - 1);
-        la = clamp(la + (v.v / sp) * 2.5, LAT_MIN + 1, LAT_MAX - 1);
-      }
-      updateFlowRibbon(s.ribbons[ri], pts, ribCol, 0.14, 18, 0.022);
-    }
     s.lastKey = key;
   }
+
+  // Update 84 curved RK2 monsoon streamline streaks synchronously (ZERO rigid pipe arrows!)
+  const sPos = s.sGeo.attributes.position.array;
+  const sCol = s.sGeo.attributes.color.array;
+  const headRgb = isSW
+    ? (isDark ? [56, 189, 248] : [2, 132, 199])
+    : (isNE ? (isDark ? [147, 197, 253] : [37, 99, 235]) : (isDark ? [251, 191, 36] : [180, 83, 9]));
+  const tailRgb = isDark ? [15, 23, 42] : [214, 232, 248];
+  let vp = 0; let cp = 0;
+  for (let i = 0; i < s.sCount; i += 1) {
+    const phase = (s.sSeeds[i * 3 + 2] + timeSec * 0.22) % 1;
+    let lo = s.sSeeds[i * 3];
+    let la = s.sSeeds[i * 3 + 1];
+    // Pre-advect head smoothly by phase along wind field
+    for (let k = 0; k < 4; k += 1) {
+      const v = sampleAsiaMonsoonWind(la, lo, monthIdx, mStr);
+      lo += v.u * phase * 2.2;
+      la += v.v * phase * 2.2;
+      if (lo < LON_MIN + 1 || lo > LON_MAX - 1 || la < LAT_MIN + 1 || la > LAT_MAX - 1) {
+        lo = s.sSeeds[i * 3]; la = s.sSeeds[i * 3 + 1];
+        break;
+      }
+    }
+    const pts = [];
+    for (let seg = 0; seg <= s.sSegs; seg += 1) {
+      const cLo = clamp(lo, LON_MIN + 1, LON_MAX - 1);
+      const cLa = clamp(la, LAT_MIN + 1, LAT_MAX - 1);
+      const [rx, rz] = lonLatToXZ(cLo, cLa);
+      pts.push([rx, Math.max(0.10, s.heightFn(rx, rz)) + 0.14, rz]);
+      // Step backward along wind vector using RK2 midpoint so streak trails behind head
+      const v1 = sampleAsiaMonsoonWind(cLa, cLo, monthIdx, mStr);
+      const mLo = clamp(cLo - v1.u * 0.65, LON_MIN + 1, LON_MAX - 1);
+      const mLa = clamp(cLa - v1.v * 0.65, LAT_MIN + 1, LAT_MAX - 1);
+      const v2 = sampleAsiaMonsoonWind(mLa, mLo, monthIdx, mStr);
+      const sp = Math.hypot(v2.u, v2.v) || 1;
+      lo = cLo - (v2.u / sp) * 1.15;
+      la = cLa - (v2.v / sp) * 1.15;
+    }
+    for (let seg = 0; seg < s.sSegs; seg += 1) {
+      const p0 = pts[seg + 1]; const p1 = pts[seg];
+      sPos[vp++] = p0[0]; sPos[vp++] = p0[1]; sPos[vp++] = p0[2];
+      sPos[vp++] = p1[0]; sPos[vp++] = p1[1]; sPos[vp++] = p1[2];
+      const w0 = Math.pow(1 - (seg + 1) / s.sSegs, 1.2);
+      const w1 = Math.pow(1 - seg / s.sSegs, 1.2);
+      sCol[cp++] = lerp(tailRgb[0], headRgb[0], w0) / 255;
+      sCol[cp++] = lerp(tailRgb[1], headRgb[1], w0) / 255;
+      sCol[cp++] = lerp(tailRgb[2], headRgb[2], w0) / 255;
+      sCol[cp++] = lerp(tailRgb[0], headRgb[0], w1) / 255;
+      sCol[cp++] = lerp(tailRgb[1], headRgb[1], w1) / 255;
+      sCol[cp++] = lerp(tailRgb[2], headRgb[2], w1) / 255;
+    }
+  }
+  s.sGeo.attributes.position.needsUpdate = true;
+  s.sGeo.attributes.color.needsUpdate = true;
 
   // Advect GPU flow particles synchronously when time advances (zero internal rAF)
   const dt = s.lastTime >= 0 ? clamp(timeSec - s.lastTime, 0, 0.06) : 0;

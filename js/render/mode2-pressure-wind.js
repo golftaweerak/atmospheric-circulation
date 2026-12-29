@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=41';
-import { clamp } from '../core/physics-radiation.js?v=41';
+} from '../core/physics-wind.js?v=42';
+import { clamp } from '../core/physics-radiation.js?v=42';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=41';
+} from './canvas-labels.js?v=42';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=41';
+} from './diorama-mode2-3d.js?v=42';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -1298,12 +1298,17 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     const dio2B = renderIsobarForcesDiorama3D(ctx, dioRect, windData, state, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
     if (dio2B.rendered) {
       const isLow = (state.pressureCenterType || 'L') === 'L';
+      const isGeoMode = state.altitudeMode === 'geostrophic';
       labelQueue.push({
         sx: rect.x + rect.w * 0.5,
         sy: rect.y + 12,
-        text: isDual
-          ? `เทียบ 2 ซีกโลก • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`
-          : `พื้นผิวความกด 3 มิติ • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`,
+        text: isGeoMode
+          ? (isDual
+              ? 'เทียบ 2 ซีกโลก • ไอโซบาร์ขนาน • PGF = CF (ลากหมุน / ซูมได้)'
+              : 'พื้นผิวความกด 3 มิติ • ไอโซบาร์ขนาน • PGF = CF (ลมจีโอสโตรฟิก) (ลากหมุน / ซูมได้)')
+          : (isDual
+              ? `เทียบ 2 ซีกโลก • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`
+              : `พื้นผิวความกด 3 มิติ • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`),
         opts: { tier: 'primary', fontSize: 10.3, priority: 1 }
       });
       const emitBasinLabels = (ba, fs, header) => {
@@ -1319,6 +1324,12 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
         }
         if (!fs.isStraightIsobars && ba.center?.visible) {
           labelQueue.push({ sx: ba.center.sx, sy: ba.center.sy, text: fs.pressureCenterType, opts: { color: fs.pressureCenterType === 'L' ? pal.lowL : pal.highH, fontSize: isDual ? 19 : 24, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+        }
+        if (fs.isStraightIsobars && ba.highEdge?.visible && ba.lowEdge?.visible) {
+          const hp = clampInBasin(ba.highEdge.sx, ba.highEdge.sy, 44, 12);
+          const lp = clampInBasin(ba.lowEdge.sx, ba.lowEdge.sy, 44, 12);
+          labelQueue.push({ sx: hp.sx, sy: hp.sy, text: isDual ? 'สูง (H)' : 'ฝั่งความกดสูง (H)', opts: { color: pal.highH, fontSize: isDual ? 8.2 : 9.2, weight: '700', priority: 2 } });
+          labelQueue.push({ sx: lp.sx, sy: lp.sy, text: isDual ? 'ต่ำ (L)' : 'ฝั่งความกดต่ำ (L)', opts: { color: pal.lowL, fontSize: isDual ? 8.2 : 9.2, weight: '700', priority: 2 } });
         }
         if (showIso && Array.isArray(ba.isobarLabels)) {
           for (const tick of ba.isobarLabels) {

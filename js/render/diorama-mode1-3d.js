@@ -23,10 +23,6 @@ import {
   getCloudPuffTexture,
   getGlowDotTexture,
   getWaterRippleTexture,
-  createSlenderVector,
-  setSlenderVector,
-  createFlowRibbon,
-  updateFlowRibbon,
   buildHeightmapDiorama,
   positionOrbitCamera,
   projectWorldPt,
@@ -42,7 +38,7 @@ import {
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=41';
+} from '../core/physics-radiation.js?v=42';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);
@@ -95,6 +91,80 @@ function makeAsphaltRoadTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+// Slim scientific radiation vector spec (zero rigid mushroom pipes!)
+export const SLIM_VECTOR_SPEC_1B = Object.freeze({
+  shaftRadius: 0.022,
+  headRadius: 0.060,
+  headLength: 0.19
+});
+
+const _rayUp = new THREE.Vector3(0, 1, 0);
+const _rayDir = new THREE.Vector3();
+const _rayQuat = new THREE.Quaternion();
+let _rayShaftGeo = null;
+let _rayHeadGeo = null;
+
+function buildRayPrismGeo(rBot, rTop, height, sides = 8) {
+  const pos = [];
+  for (let i = 0; i < sides; i += 1) {
+    const a0 = (i / sides) * Math.PI * 2;
+    const a1 = ((i + 1) / sides) * Math.PI * 2;
+    const c0 = Math.cos(a0); const s0 = Math.sin(a0);
+    const c1 = Math.cos(a1); const s1 = Math.sin(a1);
+    if (rTop > 1e-5) {
+      pos.push(
+        c0 * rBot, 0, s0 * rBot, c1 * rBot, 0, s1 * rBot, c1 * rTop, height, s1 * rTop,
+        c0 * rBot, 0, s0 * rBot, c1 * rTop, height, s1 * rTop, c0 * rTop, height, s0 * rTop
+      );
+    } else {
+      pos.push(c0 * rBot, 0, s0 * rBot, c1 * rBot, 0, s1 * rBot, 0, height, 0);
+      pos.push(0, 0, 0, c1 * rBot, 0, s1 * rBot, c0 * rBot, 0, s0 * rBot);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSlimRayVector(colorHex, spec = SLIM_VECTOR_SPEC_1B) {
+  if (!_rayShaftGeo) _rayShaftGeo = buildRayPrismGeo(spec.shaftRadius, spec.shaftRadius, 1.0, 8);
+  if (!_rayHeadGeo) _rayHeadGeo = buildRayPrismGeo(spec.headRadius, 0, spec.headLength, 8);
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: colorHex, emissive: colorHex, emissiveIntensity: 0.28,
+    roughness: 0.28, metalness: 0.12, transparent: true, opacity: 0.90
+  });
+  const shaft = new THREE.Mesh(_rayShaftGeo, mat);
+  const head = new THREE.Mesh(_rayHeadGeo, mat);
+  group.add(shaft, head);
+  group.userData = { shaft, head, mat, spec };
+  return group;
+}
+
+function setSlimRayVector(vecObj, ax, ay, az, bx, by, bz, colorHex = null, rMult = 1.0) {
+  _rayDir.set(bx - ax, by - ay, bz - az);
+  const len = _rayDir.length();
+  if (len < 0.05) { vecObj.visible = false; return; }
+  vecObj.visible = true;
+  const { shaft, head, mat, spec } = vecObj.userData;
+  const headScale = Math.min(1.0, (len * 0.34) / spec.headLength);
+  const effHeadLen = spec.headLength * headScale;
+  const shaftLen = Math.max(0.02, len - effHeadLen * 0.90);
+  const rm = clamp(rMult, 0.72, 1.18);
+  vecObj.position.set(ax, ay, az);
+  _rayDir.normalize();
+  _rayQuat.setFromUnitVectors(_rayUp, _rayDir);
+  vecObj.quaternion.copy(_rayQuat);
+  shaft.scale.set(rm, shaftLen, rm);
+  head.position.set(0, shaftLen, 0);
+  head.scale.set(headScale, headScale, headScale);
+  if (colorHex !== null) {
+    mat.color.setHex(colorHex);
+    mat.emissive.setHex(colorHex);
+  }
 }
 
 // Shared block bounds & strictly inset tree audit specs (margin >= 0.46!)
@@ -324,10 +394,10 @@ function initAlbedoScene() {
   sunSprite.scale.set(0.76, 0.76, 1);
   scene.add(sunSprite);
 
-  const inBeam = createFlowRibbon(0xf59e0b, 0.038, 0.86);
-  const refBeam = createFlowRibbon(0xe2e8f0, 0.030, 0.82);
-  const cloudRefBeam = createFlowRibbon(0xcbd5e1, 0.024, 0.78);
-  const absorbVec = createSlenderVector(0xef4444, 0.032, 0.20);
+  const inBeam = createSlimRayVector(0xf59e0b);
+  const refBeam = createSlimRayVector(0xe2e8f0);
+  const cloudRefBeam = createSlimRayVector(0xcbd5e1);
+  const absorbVec = createSlimRayVector(0xef4444);
   scene.add(inBeam, refBeam, cloudRefBeam, absorbVec);
 
   const absorbPatch = new THREE.Mesh(
@@ -425,16 +495,16 @@ export function renderAlbedoDiorama3D(ctx, rect, bud, state = {}, cameraOpts = {
   const beamKey = `${Math.round(altDeg)}:${Math.round((bud?.surfaceAlbedo ?? 0.16) * 100)}:${Math.round(cloudCov * 100)}:${Math.round(bud?.surfaceAbsorbPct ?? 50)}:${isDark}`;
   if (beamKey !== s.lastBeamKey) {
     const reachFrac = clamp(1 - (bud?.atmReflectPct ?? 0) / 100, 0.28, 1.0);
-    updateFlowRibbon(s.inBeam, [[inX, inY, 0], [inX * 0.5, (inY + surfY) * 0.5, 0], [0, surfY + 0.02, 0]], isDark ? 0xf59e0b : 0xd97706, 0.18, 14, 0.026 + reachFrac * 0.024);
+    setSlimRayVector(s.inBeam, inX, inY, 0, 0, surfY + 0.02, 0, isDark ? 0xf59e0b : 0xd97706, 0.86 + reachFrac * 0.30);
     const alpha = clamp(bud?.surfaceAlbedo ?? 0.16, 0.04, 0.92);
-    updateFlowRibbon(s.refBeam, [[0.02, surfY + 0.02, 0], [refX * 0.5, (surfY + refY) * 0.5, 0], [refX, refY, 0]], isDark ? 0xe2e8f0 : 0x334155, 0.15, 14, 0.018 + alpha * 0.032);
+    setSlimRayVector(s.refBeam, 0.02, surfY + 0.02, 0, refX, refY, 0, isDark ? 0xe2e8f0 : 0x334155, 0.76 + alpha * 0.38);
     if (cloudCov > 0.06) {
-      updateFlowRibbon(s.cloudRefBeam, [[cRefX0, cRefY0, 0], [(cRefX0 + cRefTip[0]) * 0.5, (cRefY0 + cRefTip[1]) * 0.5, 0], cRefTip], isDark ? 0xe2e8f0 : 0x475569, 0.13, 10, 0.016 + cloudCov * 0.016);
+      setSlimRayVector(s.cloudRefBeam, cRefX0, cRefY0, 0, cRefTip[0], cRefTip[1], cRefTip[2], isDark ? 0xe2e8f0 : 0x475569, 0.76 + cloudCov * 0.26);
       s.cloudRefBeam.visible = true;
     } else s.cloudRefBeam.visible = false;
 
     const absFrac = clamp((bud?.surfaceAbsorbPct ?? 50) / 100, 0.05, 0.95);
-    setSlenderVector(s.absorbVec, 0, surfY + 0.06, 0, 0, -0.44 - absFrac * 0.24, 0, 0xef4444);
+    setSlimRayVector(s.absorbVec, 0, surfY + 0.06, 0, 0, -0.44 - absFrac * 0.24, 0, 0xef4444, 0.95);
     s.absorbPatch.scale.setScalar(0.55 + absFrac * 0.85);
     s.absorbPatch.material.opacity = 0.16 + absFrac * 0.42;
     s.lastBeamKey = beamKey;

@@ -6,25 +6,25 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=41';
-import { getStationClimograph } from './core/climate-data.js?v=41';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=41';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=41';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=41';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=41';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=41';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=41';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=41';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=41';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=41';
-import { renderLiveCharts } from './render/charts.js?v=41';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=42';
+import { getStationClimograph } from './core/climate-data.js?v=42';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=42';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=42';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=42';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=42';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=42';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=42';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=42';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=42';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=42';
+import { renderLiveCharts } from './render/charts.js?v=42';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=41';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=41';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=41';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=42';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=42';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=42';
 import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
 import {
   registerLabMissions,
@@ -1291,7 +1291,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
         html += slider('qSlTempR', 'เมือง B', 10, 42, 1, state.tempRightC, `${state.tempRightC}°C`);
       }
     } else if (sub === '2B') {
-      html = dualBtnRow + `<div class="ac-quick-row">${btn(state.pressureCenterType === 'L', 'data-q-ctr="L"', 'หย่อม L')}${btn(state.pressureCenterType === 'H', 'data-q-ctr="H"', 'บริเวณ H')}${btn(state.altitudeMode === 'surface', 'data-q-altm="surface"', 'ผิวพื้น')}${btn(state.altitudeMode === 'upper', 'data-q-altm="upper"', 'ลมบน')}${btn(state.altitudeMode === 'geostrophic', 'data-q-altm="geostrophic"', 'PGF = CF')}</div>`
+      const isGeoQ = state.altitudeMode === 'geostrophic';
+      html = dualBtnRow + `<div class="ac-quick-row">${btn(!isGeoQ && state.pressureCenterType === 'L', 'data-q-ctr="L"', 'หย่อม L')}${btn(!isGeoQ && state.pressureCenterType === 'H', 'data-q-ctr="H"', 'บริเวณ H')}${btn(state.altitudeMode === 'surface', 'data-q-altm="surface"', 'ผิวพื้น')}${btn(state.altitudeMode === 'upper', 'data-q-altm="upper"', 'ลมบน')}${btn(isGeoQ, 'data-q-altm="geostrophic"', 'PGF = CF')}</div>`
         + slider('qSlWindLat', 'ละติจูด', -60, 60, 1, state.latDeg, state.windHemiView === 'dual' ? `±${Math.max(10, Math.abs(state.latDeg || 20))}°` : fmtLat(state.latDeg));
     } else if (sub === '3A') {
       html = dualBtnRow + slider('qSlOmega', 'อัตราหมุน Ω', 0, 3.0, 0.1, state.omegaScale, `${state.omegaScale.toFixed(1)}×`)
@@ -2221,6 +2222,12 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     ]) {
       setActiveAttr(attr, key);
     }
+    // In geostrophic (PGF = CF) straight-isobar mode, never leave H/L dome/basin highlighted active
+    const isGeoActive = state.altitudeMode === 'geostrophic';
+    document.querySelectorAll('[data-center-type]').forEach((b) => {
+      if (isGeoActive) setBtnActive(b, false);
+      b.style.opacity = isGeoActive ? '0.62' : '1';
+    });
     syncOmegaPresetActive();
     syncOniPresetActive();
     syncQuickBarStates();
