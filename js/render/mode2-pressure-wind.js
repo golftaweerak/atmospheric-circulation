@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=37';
-import { clamp } from '../core/physics-radiation.js?v=37';
+} from '../core/physics-wind.js??v=38';
+import { clamp } from '../core/physics-radiation.js??v=38';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,7 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=37';
+} from './canvas-labels.js??v=38';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
