@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   MESOPAUSE_RANGE_KM,
@@ -624,8 +624,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=34'));
-  assert.ok(html.includes('./js/app.js?v=34'));
+  assert.ok(html.includes('./styles/main.css?v=35'));
+  assert.ok(html.includes('./js/app.js?v=35'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -709,7 +709,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v34'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v35'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -745,7 +745,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '34') {
+          } else if (m[2] !== '35') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1330,5 +1330,75 @@ test('Round B physics regression: straight-isobar surface wind summary reflects 
   });
   assert.equal(/\bkf = 0(?![.\d])/.test(sum.bodyTh), false, 'Surface wind with kf > 0 must not claim kf = 0');
   assert.match(sum.bodyTh, /kf = 0\.35/);
+});
+
+test('Phase 1: PBR InstancedMesh forest, 2D layered botanical forest, dual 3D/Diagram switcher & ?embed=1 default', async () => {
+  const localShare = path.join(ROOT_DIR, 'share');
+  const resolvedShare = fs.existsSync(localShare) ? localShare : path.resolve(ROOT_DIR, '..', '..', 'share');
+  const coreUrl = pathToFileURL(path.join(resolvedShare, 'realworld', 'diorama-core.js')).href;
+  const { createInstancedForest, estimateTerrainSlope } = await import(coreUrl);
+  const { drawLayeredBotanicalForest } = await import('../js/render/canvas-labels.js');
+
+  const flatFn = () => 0.1;
+  const slopeFn = (x) => x * 0.5;
+  assert.ok(estimateTerrainSlope(flatFn, 0, 0) < 1e-6);
+  assert.ok(Math.abs(estimateTerrainSlope(slopeFn, 0, 0) - 0.5) < 1e-3);
+
+  for (const biome of ['broadleaf', 'conifer', 'palm', 'scrub']) {
+    const f = createInstancedForest([{ x: 0, z: 0, scale: 0.5 }, { x: 1, z: -0.5, scale: 0.6 }], { biome, heightFn: flatFn });
+    assert.ok(f.group && f.trunkMesh && f.canopyMesh, `Biome ${biome} must build InstancedMesh pair`);
+    assert.equal(f.trunkMesh.count, 2);
+    assert.equal(f.canopyMesh.count, 2);
+    assert.equal(f.trunkMesh.material.isMeshStandardMaterial, true, `Biome ${biome} trunk must be lit PBR MeshStandardMaterial`);
+    assert.equal(f.canopyMesh.material.isMeshStandardMaterial, true, `Biome ${biome} canopy must be lit PBR MeshStandardMaterial`);
+    assert.equal(f.canopyMesh.material.depthWrite, true);
+    f.update(() => 0.25, (_it, _h, i) => i === 0, () => 0x88aa66);
+  }
+
+  // Zero forbidden toy primitives in diorama-core.js
+  const coreRaw = fs.readFileSync(path.join(resolvedShare, 'realworld', 'diorama-core.js'), 'utf8');
+  const coreCode = coreRaw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.equal(/ConeGeometry/.test(coreCode), false);
+  assert.equal(/CylinderGeometry/.test(coreCode), false);
+  assert.equal(/SphereGeometry/.test(coreCode), false);
+  assert.equal(/createTree3D/.test(coreCode), false);
+
+  // 2D layered botanical forest draws cleanly with zero roundRect / NaN
+  const fc = makeMockCtx();
+  drawLayeredBotanicalForest(fc, 12, 220, 880, 64, { isDark: true, clearCenterHalfW: 48 });
+  assert.equal(fc.log.roundRects, 0);
+  assert.equal(fc.log.nanCoords, 0);
+
+  // Switcher UI & ?embed=1 default to Diagram 2D
+  const html = readText('index.html');
+  assert.ok(html.includes('id="acViewModeBar"'));
+  assert.ok(html.includes('id="btnViewMode3D"') && html.includes('id="btnViewMode2D"'));
+  assert.ok(html.includes('id="btnResetCam1A"'));
+  const appSrc = readText('js/app.js');
+  assert.ok(appSrc.includes('hasDualViewMode'));
+  assert.ok(appSrc.includes("state.viewMode = 'diagram'"));
+  assert.ok(appSrc.includes('isEmbedUrl'));
+  assert.ok(appSrc.includes('onWebGLContextChange'));
+
+  // Headless diagram renders for dual-view scenes (0 roundRect, 0 NaN)
+  const rect = { x: 0, y: 64, w: 960, h: 520 };
+  for (const cfg of [
+    { fn: 'm1', st: { mode1SubView: '1A', viewMode: 'diagram', monthIndex: 5, probeLatDeg: 15, layers: { showSecondaryLabels: true } } },
+    { fn: 'm1', st: { mode1SubView: '1B', surfaceId: 'forest', solarAltDeg: 62, cloudCoverPct: 20, aerosolPct: 10, layers: { showSecondaryLabels: true } } },
+    { fn: 'm1', st: { mode1SubView: '1D', viewMode: 'diagram', mountainHeightKm: 2.5, baseRhPct: 78, baseTempC: 30, windSpeedMs: 10, layers: { showSecondaryLabels: true } } },
+    { fn: 'm2', st: { mode2SubView: '2A', viewMode: 'diagram', windSubMode: 'coast', coastHour: 14, coastTimeOfDay: 'day', layers: { showSecondaryLabels: true } } },
+    { fn: 'm2', st: { mode2SubView: '2A', viewMode: 'diagram', windSubMode: 'valley', valleyHour: 13, valleyTimeOfDay: 'day', layers: { showSecondaryLabels: true } } },
+    { fn: 'm4', st: { mode4SubView: '4A', viewMode: 'diagram', mode4AProjection: 'map2d', layers: { showSecondaryLabels: true } } },
+    { fn: 'm4', st: { mode4SubView: '4C', viewMode: 'diagram', ekmanLatDeg: -15, ekmanWindDirDeg: 0, layers: { showSecondaryLabels: true } } },
+    { fn: 'm4', st: { mode4SubView: '4B', viewMode: 'diagram', oniIndex: 0, layers: { showSecondaryLabels: true } } }
+  ]) {
+    const mc = makeMockCtx();
+    if (cfg.fn === 'm1') renderMode1Radiation(mc, rect, cfg.st, 0.5, { isDark: true });
+    else if (cfg.fn === 'm2') renderMode2PressureWind(mc, rect, cfg.st, 0.016, 0.5, { isDark: true });
+    else renderMode4OceanEnso(mc, rect, cfg.st, 0.016, 0.5, { isDark: true }, {});
+    const maxAllowedRects = cfg.st.mode1SubView === '1A' ? 2 : 0;
+    assert.ok(mc.log.roundRects <= maxAllowedRects, `roundRect leak (${mc.log.roundRects} > ${maxAllowedRects}) in ${JSON.stringify(cfg.st)}`);
+    assert.equal(mc.log.nanCoords, 0, `NaN leak in ${JSON.stringify(cfg.st)}`);
+  }
 });
 

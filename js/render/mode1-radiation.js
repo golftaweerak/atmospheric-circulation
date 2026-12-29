@@ -20,8 +20,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=34';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=34';
+} from '../core/physics-radiation.js?v=35';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=35';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -29,9 +29,10 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed,
+  drawLayeredBotanicalForest,
   drawSunDisc
-} from './canvas-labels.js?v=34';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=34';
+} from './canvas-labels.js?v=35';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=35';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
@@ -823,9 +824,12 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   const expLayout = isExpanded ? computeBeamExpandedLayout(rect) : null;
   const eRect = expLayout ? expLayout.earthRect : rect;
 
-  const globeR = isExpanded
+  const isDiagram2D = state.viewMode === 'diagram';
+  const zoom1A = isDiagram2D ? 1.0 : clamp(layoutOpts.earth1AZoom ?? 1.0, 0.75, 1.65);
+  const pitch1A = isDiagram2D ? 0 : clamp(layoutOpts.earth1APitchDeg ?? 0, -55, 55);
+  const globeR = (isExpanded
     ? clamp(Math.min(eRect.w * 0.25, eRect.h * (eRect.h < 185 ? 0.29 : 0.34)), 38, 136)
-    : clamp(Math.min(eRect.w * 0.25, eRect.h * 0.34), 52, 146);
+    : clamp(Math.min(eRect.w * 0.25, eRect.h * 0.34), 52, 146)) * zoom1A;
   const cx = eRect.x + eRect.w * (eRect.w < 500 ? 0.42 : 0.40);
   const cy = eRect.y + eRect.h * (isExpanded && eRect.h < 185 ? 0.54 : 0.50);
   const tiltRad = (decDeg * Math.PI) / 180;
@@ -930,12 +934,12 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
 
   // === Aurora Real-World Engine v3: WebGL2 Natural Earth Globe with GLSL Terminator & Rayleigh Atmosphere ===
   const probeLatPre = clamp(state.probeLatDeg ?? 15, -90, 90);
-  const rw1A = renderRealWorldGlobe(ctx, eRect, {
+  const rw1A = isDiagram2D ? { rendered: false } : renderRealWorldGlobe(ctx, eRect, {
     cx,
     cy,
     radiusPx: globeR,
     yawDeg: yaw1A,
-    pitchDeg: 0,
+    pitchDeg: pitch1A,
     signedTiltDeg: decDeg,
     axialTiltDeg: tiltDeg,
     sunDir: [1, 0, 0.14],
@@ -946,6 +950,7 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     cloudOpacity: 0.30,
     showLatRings: true,
     showSpinAxis: false,
+    showSolarBeams: true,
     markerLatDeg: probeLatPre,
     markerColor: '#34d399',
     isDark,
@@ -1229,19 +1234,26 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   });
   const decTxt = Math.abs(decDeg) < 0.05 ? '0°' : (decDeg > 0 ? `${decDeg.toFixed(1)}°N` : `${Math.abs(decDeg).toFixed(1)}°S`);
   labelQueue.push({
-    sx: subX + 18,
-    sy: subY + 20,
+    sx: Math.min(eRect.x + eRect.w - 14, subX + 34),
+    sy: Math.min(eRect.y + eRect.h - 28, subY + 42),
     text: `จุดตั้งฉาก ${decTxt}`,
     opts: { tier: 'primary', fontSize: 10.0, priority: 1, align: 'left', leaderFrom: { sx: subX, sy: subY } }
   });
-  // Place probeLat readout radially outward on sunlit right side (ZERO leader line crossing globe!)
+  // Place probeLat readout vertically clear of both solar-beam horizontal bands (cy ± 30, highY ± 26)
   const pLatTxt = probeLat === 0 ? '0°' : `${Math.abs(probeLat).toFixed(0)}°${probeLat > 0 ? 'N' : 'S'}`;
   const probeReadout = ins.isPolarNight
     ? `${pLatTxt} • กลางคืนขั้วโลก (0 W/m²)`
     : `${pLatTxt} • ${ins.noonFluxWm2.toFixed(0)} W/m² • ${ins.daylightHours.toFixed(1)} ชม.`;
-  const prOutX = pRotX >= cx ? Math.min(eRect.x + eRect.w - 14, pRotX + 24) : Math.max(eRect.x + 14, pRotX - 20);
+  const prOutX = pRotX >= cx ? Math.min(eRect.x + eRect.w - 14, pRotX + 30) : Math.max(eRect.x + 14, pRotX - 24);
   const prAlign = pRotX >= cx ? 'left' : 'right';
-  const prOutY = clamp(pRotY + (Math.abs(pRotY - subY) < 28 ? (probeLat >= 0 ? -24 : 26) : -6), eRect.y + 34, eRect.y + eRect.h - 28);
+  let prOutY = pRotY - 14;
+  if (Math.abs(prOutY - cy) < halfBeam + 26) {
+    prOutY = prOutY <= cy ? (cy - halfBeam - 28) : (cy + halfBeam + 28);
+  }
+  if (Math.abs(prOutY - highY) < halfBeam + 22) {
+    prOutY = highY - halfBeam - 26;
+  }
+  prOutY = clamp(prOutY, eRect.y + 34, eRect.y + eRect.h - 28);
   labelQueue.push({
     sx: prOutX,
     sy: prOutY,
@@ -1398,19 +1410,8 @@ function drawSurfaceMaterial1B(ctx, x, y, w, h, surfaceId, isDark, timeSec) {
     ctx.stroke();
     ctx.setLineDash([]);
   } else {
-    // Forest: dark soil base + rolling meadow crest + detailed trees
-    const soil = ctx.createLinearGradient(0, y, 0, y + h);
-    soil.addColorStop(0, isDark ? '#15803d' : '#16a34a');
-    soil.addColorStop(0.26, isDark ? '#14532d' : '#15803d');
-    soil.addColorStop(1, isDark ? '#3f2e21' : '#78350f');
-    ctx.fillStyle = soil;
-    ctx.fillRect(x, y, w, h);
-    const treeCount = Math.max(3, Math.min(6, Math.round(w / 54)));
-    for (let t = 0; t < treeCount; t += 1) {
-      const tx = x + 22 + (t / Math.max(1, treeCount - 1)) * (w - 44);
-      if (Math.abs(tx - (x + w * 0.5)) < 18) continue; // keep center clear for absorbed arrow
-      drawTreeDetailed(ctx, tx, y + 3, 0.85 + (t % 2) * 0.16, '#22c55e', '#15803d', '#5c2d16');
-    }
+    // Forest: layered rolling botanical forest silhouette with clear center ray corridor
+    drawLayeredBotanicalForest(ctx, x, y, w, h, { isDark, clearCenterHalfW: 48 });
   }
   ctx.restore();
 }
@@ -1545,9 +1546,15 @@ function renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   if (showSec) {
     labelQueue.push({
       sx: albedoBox.x + albedoBox.w * 0.22,
-      sy: groundY - 22,
+      sy: groundY - 48,
       text: `ละอองลอย ${state.aerosolPct ?? 10}% • ดูดกลืนอากาศ ${iAtmAbs}%`,
-      opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
+      opts: {
+        color: isDark ? '#e2e8f0' : '#0f172a',
+        haloColor: isDark ? 'rgba(6, 11, 25, 0.94)' : 'rgba(248, 250, 252, 0.96)',
+        fontSize: 9.4,
+        weight: '600',
+        priority: 2
+      }
     });
   }
   // Right-aligned on >= 560px so narrow desktop / 50:50 split never overlaps bottom-left mech/mission cards!
@@ -1572,9 +1579,11 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     windSpeedMs: state.windSpeedMs ?? 10
   });
 
-  // Real-World 3D WebGL Diorama path (graceful 2D fallback in Node headless tests)
+  // Real-World 3D WebGL Diorama path (skipped in Diagram 2D mode; graceful 2D fallback in Node tests)
   const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 28) };
-  const dio = renderOrographicDiorama3D(ctx, dioRect, oro, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+  const dio = state.viewMode === 'diagram'
+    ? { rendered: false }
+    : renderOrographicDiorama3D(ctx, dioRect, oro, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
   if (dio.rendered) {
     const a = dio.anchors;
     const isCompactTitle = rect.w < 560;
@@ -1594,20 +1603,23 @@ function renderSubView1D(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
         opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.2, weight: '600', priority: 1 }
       });
     }
+    let wwSy = a.windwardBase?.visible ? a.windwardBase.sy + 26 : rect.y + rect.h * 0.72;
+    if (oro.hasCloud && a.lcl?.visible) {
+      const lclSy = clamp(a.lcl.sy - 14, rect.y + 38, rect.y + rect.h - 68);
+      if (wwSy - lclSy < 30 && wwSy >= lclSy) wwSy = Math.min(rect.y + rect.h - 20, lclSy + 34);
+      labelQueue.push({
+        sx: Math.max(rect.x + 12, a.lcl.sx),
+        sy: lclSy,
+        text: `ระดับควบแน่น (LCL ${oro.lclKm.toFixed(1)} km)`,
+        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.1, align: 'left', weight: '600', priority: 1, leaderFrom: { sx: a.lcl.sx, sy: a.lcl.sy } }
+      });
+    }
     if (a.windwardBase?.visible) {
       labelQueue.push({
         sx: a.windwardBase.sx,
-        sy: a.windwardBase.sy + 20,
+        sy: clamp(wwSy, rect.y + 42, rect.y + rect.h - 18),
         text: `รับลม ${oro.baseTempC.toFixed(0)}°C • RH ${oro.baseRhPct}%`,
         opts: { tier: 'primary', fontSize: 9.4, weight: '600', priority: 1 }
-      });
-    }
-    if (oro.hasCloud && a.lcl?.visible) {
-      labelQueue.push({
-        sx: Math.max(rect.x + 12, a.lcl.sx),
-        sy: Math.max(rect.y + 36, a.lcl.sy - 8),
-        text: `ระดับควบแน่น (LCL ${oro.lclKm.toFixed(1)} km)`,
-        opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.1, align: 'left', weight: '600', priority: 1 }
       });
     }
     if (a.summit?.visible) {

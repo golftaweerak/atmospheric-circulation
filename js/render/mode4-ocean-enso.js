@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=34';
-import { clamp } from '../core/physics-radiation.js?v=34';
+} from '../core/physics-ocean-enso.js?v=35';
+import { clamp } from '../core/physics-radiation.js?v=35';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=34';
+} from './canvas-labels.js?v=35';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -382,7 +382,7 @@ function renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layout
 }
 
 function renderGyresMap(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d) {
-  if (state.mode4AProjection !== 'map2d') {
+  if (state.viewMode !== 'diagram' && state.mode4AProjection !== 'map2d') {
     if (renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts, camera3d)) {
       return;
     }
@@ -818,18 +818,20 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
     ? '0° (ไร้แรงคอริออลิส)'
     : `${Math.abs(ek.latDeg)}°${ek.latDeg > 0 ? 'N ซีกเหนือ • เบี่ยงขวา 90°' : 'S ซีกใต้ • เบี่ยงซ้าย 90°'}`;
 
-  const diorama = renderEkmanDiorama3D(
-    ctx,
-    rect,
-    ek,
-    {
-      yawDeg: camera3d?.ekmanYawDeg ?? -26,
-      pitchDeg: camera3d?.ekmanPitchDeg ?? 24,
-      zoom: camera3d?.ekmanZoom ?? 1.0
-    },
-    timeSec,
-    { isDark, dpr: layoutOpts.dpr || 1 }
-  );
+  const diorama = state.viewMode === 'diagram'
+    ? { rendered: false }
+    : renderEkmanDiorama3D(
+      ctx,
+      rect,
+      ek,
+      {
+        yawDeg: camera3d?.ekmanYawDeg ?? -26,
+        pitchDeg: camera3d?.ekmanPitchDeg ?? 24,
+        zoom: camera3d?.ekmanZoom ?? 1.0
+      },
+      timeSec,
+      { isDark, dpr: layoutOpts.dpr || 1 }
+    );
   if (diorama.rendered) {
     const a = diorama.anchors;
     labelQueue.push({
@@ -856,7 +858,19 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
         labelQueue.push({ sx: a.thermocline.sx, sy: a.thermocline.sy, text: 'เทอร์โมไคลน์', opts: { color: isDark ? '#fde047' : '#b45309', fontSize: 8.8, weight: '600', priority: 2 } });
       }
       if (!isNeutral && a.verticalFlow.visible) {
-        labelQueue.push({ sx: a.verticalFlow.sx, sy: a.verticalFlow.sy, text: isUp ? 'น้ำเย็นธาตุอาหารผุดขึ้น' : 'น้ำอุ่นจมตัวลง', opts: { tier: 'secondary', fontSize: 8.6, priority: 2 } });
+        labelQueue.push({
+          sx: Math.max(rect.x + 14, a.verticalFlow.sx - 16),
+          sy: a.verticalFlow.sy,
+          text: isUp ? 'น้ำเย็นธาตุอาหารผุดขึ้น' : 'น้ำอุ่นจมตัวลง',
+          opts: {
+            color: isDark ? '#bae6fd' : '#0c4a6e',
+            haloColor: isDark ? 'rgba(6, 11, 25, 0.94)' : 'rgba(248, 250, 252, 0.96)',
+            fontSize: 8.8,
+            weight: '600',
+            align: 'right',
+            priority: 2
+          }
+        });
       }
     }
     return;
@@ -1234,19 +1248,21 @@ function renderSubView4B(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpt
   const walker = computeWalkerGeometry(enso.oniIndex);
   const dt = clamp(dtSec || 0, 0, 0.05);
 
-  const diorama = renderEnsoDiorama3D(
-    ctx,
-    rect,
-    enso,
-    walker,
-    {
-      yawDeg: camera3d?.ensoYawDeg ?? -14,
-      pitchDeg: camera3d?.ensoPitchDeg ?? 22,
-      zoom: camera3d?.ensoZoom ?? 1.0
-    },
-    timeSec,
-    { isDark, dpr: layoutOpts.dpr || 1 }
-  );
+  const diorama = state.viewMode === 'diagram'
+    ? { rendered: false }
+    : renderEnsoDiorama3D(
+      ctx,
+      rect,
+      enso,
+      walker,
+      {
+        yawDeg: camera3d?.ensoYawDeg ?? -14,
+        pitchDeg: camera3d?.ensoPitchDeg ?? 22,
+        zoom: camera3d?.ensoZoom ?? 1.0
+      },
+      timeSec,
+      { isDark, dpr: layoutOpts.dpr || 1 }
+    );
   if (diorama.rendered) {
     const a = diorama.anchors;
     labelQueue.push({

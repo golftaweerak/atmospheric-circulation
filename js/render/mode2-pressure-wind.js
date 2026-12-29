@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=34';
-import { clamp } from '../core/physics-radiation.js?v=34';
+} from '../core/physics-wind.js?v=35';
+import { clamp } from '../core/physics-radiation.js?v=35';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,7 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=34';
+} from './canvas-labels.js?v=35';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
@@ -199,10 +199,12 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     valleyTimeOfDay: state.valleyTimeOfDay || 'day'
   });
 
-  // 3D Orbit Diorama path for Coastal Sea/Land Breeze & Valley/Mountain Breeze (graceful 2D fallback in Node)
+  // 3D Orbit Diorama path for Coastal Sea/Land Breeze & Valley/Mountain Breeze (skipped in Diagram 2D mode)
   if (info.subMode === 'coast' || info.subMode === 'valley') {
     const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 32) };
-    const dio = renderLocalWindDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+    const dio = state.viewMode === 'diagram'
+      ? { rendered: false }
+      : renderLocalWindDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
     if (dio.rendered) {
       const a = dio.anchors;
       labelQueue.push({
@@ -212,11 +214,12 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
         opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
       });
       if (info.subMode === 'valley') {
-        if (a.leftPeak?.visible) labelQueue.push({ sx: a.leftPeak.sx, sy: a.leftPeak.sy, text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (a.rightPeak?.visible) labelQueue.push({ sx: a.rightPeak.sx, sy: a.rightPeak.sy, text: `สันเขา ${info.leftTempC}°C`, opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
-        if (a.valleyFloor?.visible) labelQueue.push({ sx: a.valleyFloor.sx, sy: a.valleyFloor.sy, text: `หุบเขา ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (info.fogIntensity > 0.15 && a.fog?.visible) labelQueue.push({ sx: a.fog.sx, sy: a.fog.sy - 8, text: 'หมอกในหุบเขายามเช้ามืด', opts: { color: '#e0f2fe', haloColor: 'rgba(6,11,25,0.85)', fontSize: 9.4, weight: '600', priority: 1 } });
-        if (info.ridgeCloudOpacity > 0.15 && a.leftCloud?.visible) labelQueue.push({ sx: a.leftCloud.sx, sy: a.leftCloud.sy, text: 'เมฆเหนือสันเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+        const minTopY = rect.y + 36;
+        if (a.leftPeak?.visible) labelQueue.push({ sx: a.leftPeak.sx, sy: Math.max(minTopY, a.leftPeak.sy), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (a.rightPeak?.visible) labelQueue.push({ sx: a.rightPeak.sx, sy: Math.max(minTopY + 18, a.rightPeak.sy + 14), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.2, weight: '600', priority: 1 } });
+        if (a.valleyFloor?.visible) labelQueue.push({ sx: a.valleyFloor.sx, sy: Math.max(minTopY, a.valleyFloor.sy), text: `หุบเขา ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+        if (info.fogIntensity > 0.15 && a.fog?.visible) labelQueue.push({ sx: a.fog.sx, sy: Math.max(minTopY, a.fog.sy - 8), text: 'หมอกในหุบเขายามเช้ามืด', opts: { color: '#e0f2fe', haloColor: 'rgba(6,11,25,0.85)', fontSize: 9.4, weight: '600', priority: 1 } });
+        if (info.ridgeCloudOpacity > 0.15 && a.leftCloud?.visible) labelQueue.push({ sx: a.leftCloud.sx, sy: Math.max(minTopY, a.leftCloud.sy - 12), text: 'เมฆเหนือสันเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
       } else {
         if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy, text: `พื้นดิน ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
         if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy, text: `ทะเล ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
@@ -1058,17 +1061,24 @@ function renderSingleVortex2B(ctx, cx, cy, maxR, fs, dt, isDark, pal, showIso, s
     ctx.fill();
     ctx.restore();
 
-    const drawF = (dir, len, color, label, prio = 2, offsetAlign = 'center') => {
+    const drawF = (dir, len, color, label, prio = 2, offsetAlign = 'center', extraOx = 0, extraOy = 0) => {
       if (Math.hypot(dir.x, dir.y) < 0.05 || len < 4) return;
       const ex = px + dir.x * len;
       const ey = py + dir.y * len;
       drawArrow2D(ctx, px, py, ex, ey, color, compact ? 2.0 : 2.3, null, compact ? 6 : 7.5);
       if (label) {
         labelQueue.push({
-          sx: ex + dir.x * (compact ? 11 : 16),
-          sy: ey + dir.y * (compact ? 10 : 12),
+          sx: ex + dir.x * (compact ? 14 : 20) + extraOx,
+          sy: ey + dir.y * (compact ? 12 : 16) + extraOy,
           text: label,
-          opts: { tier: prio === 1 ? 'primary' : 'secondary', fontSize: compact ? 8.2 : 9.4, align: offsetAlign, priority: prio }
+          opts: {
+            tier: prio === 1 ? 'primary' : 'secondary',
+            haloColor: isDark ? 'rgba(6, 11, 25, 0.94)' : 'rgba(248, 250, 252, 0.96)',
+            fontSize: compact ? 8.2 : 9.4,
+            weight: '600',
+            align: offsetAlign,
+            priority: prio
+          }
         });
       }
     };
@@ -1098,8 +1108,8 @@ function renderSingleVortex2B(ctx, cx, cy, maxR, fs, dt, isDark, pal, showIso, s
       const corLen = fs.forces.coriolis.mag * sharedScale;
       const centLen = fs.forces.centripetal.mag * sharedScale;
       const fricLen = isUpper ? 0 : fs.forces.friction.mag * sharedScale;
-      drawF(fs.forces.pgf.dir, pgfLen, '#ef4444', 'PGF', 1);
-      drawF(fs.forces.coriolis.dir, corLen, cfCol, compact ? 'CF' : 'CF (คอริออลิส)', 1);
+      drawF(fs.forces.pgf.dir, pgfLen, '#ef4444', 'PGF', 1, fs.forces.pgf.dir.x < 0 ? 'right' : 'left', 0, -6);
+      drawF(fs.forces.coriolis.dir, corLen, cfCol, compact ? 'CF' : 'CF (คอริออลิส)', 1, fs.forces.coriolis.dir.x >= 0 ? 'left' : 'right', 6, -4);
       // Offset dashed purple net centripetal force 6px above horizontal PGF/CF arrow so it never paints over it
       if (!compact && (isUpper || fs.isCurvedStorm || fs.frictionCoeff <= 0.02) && centLen > 4) {
         const centOffY = -6;
@@ -1112,9 +1122,9 @@ function renderSingleVortex2B(ctx, cx, cy, maxR, fs, dt, isDark, pal, showIso, s
         });
       }
       if (!isUpper && fs.frictionCoeff > 0.02) {
-        drawF(fs.forces.friction.dir, fricLen, '#f59e0b', 'เสียดทาน', 2);
+        drawF(fs.forces.friction.dir, fricLen, '#f59e0b', 'เสียดทาน', 2, fs.forces.friction.dir.x >= 0 ? 'left' : 'right', 8, 12);
       }
-      drawF(fs.windDir, vScale * clamp(0.56 + (fs.windSpeedMs / 45) * 0.54, 0.56, 1.18), pal.accent, compact ? 'ลม' : (fs.isCurvedStorm ? 'ลมเกรเดียนต์ (พายุ)' : (isUpper ? 'ลมบน' : 'ลมผิวพื้น')), 1);
+      drawF(fs.windDir, vScale * clamp(0.56 + (fs.windSpeedMs / 45) * 0.54, 0.56, 1.18), pal.accent, compact ? 'ลม' : (fs.isCurvedStorm ? 'ลมเกรเดียนต์ (พายุ)' : (isUpper ? 'ลมบน' : 'ลมผิวพื้น')), 1, 'center', 0, fs.windDir.y < 0 ? -10 : 12);
       if (fs.isNearGeostrophicStorm) {
         labelQueue.push({
           sx: cx,

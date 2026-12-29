@@ -237,31 +237,184 @@ export function drawTreeDetailed(ctx, x, y, scale = 1, foliageColor = '#22c55e',
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // Tapered trunk
+  // Subtle grounded cast shadow
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 1.0, 9.5, 2.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Organic tapered trunk with root flare & Y-branch limbs
   ctx.fillStyle = trunkColor;
   ctx.beginPath();
-  ctx.moveTo(-2.2, 0);
-  ctx.lineTo(-1.1, -11);
-  ctx.lineTo(1.1, -11);
-  ctx.lineTo(2.2, 0);
+  ctx.moveTo(-3.1, 1.2);
+  ctx.quadraticCurveTo(-1.8, -5.5, -1.4, -12.5);
+  ctx.lineTo(-4.8, -17.5);
+  ctx.lineTo(-3.3, -18.2);
+  ctx.lineTo(-0.4, -13.6);
+  ctx.lineTo(0.8, -13.8);
+  ctx.lineTo(4.0, -18.0);
+  ctx.lineTo(5.2, -17.0);
+  ctx.lineTo(1.6, -12.2);
+  ctx.quadraticCurveTo(1.9, -5.2, 3.2, 1.2);
   ctx.closePath();
   ctx.fill();
 
-  // Shaded lower foliage
+  // Shaded lower multi-lobe scalloped canopy (Bezier silhouette — zero flat circles!)
   ctx.fillStyle = shadowColor;
   ctx.beginPath();
-  ctx.arc(-4.2, -11.5, 4.6, 0, Math.PI * 2);
-  ctx.arc(4.2, -11.5, 4.6, 0, Math.PI * 2);
-  ctx.arc(0, -11, 5.2, 0, Math.PI * 2);
+  ctx.moveTo(-10.5, -14.2);
+  ctx.bezierCurveTo(-12.6, -18.6, -9.2, -23.4, -4.6, -23.2);
+  ctx.bezierCurveTo(-2.4, -27.2, 3.4, -27.2, 5.4, -23.0);
+  ctx.bezierCurveTo(10.0, -22.8, 12.6, -18.2, 10.2, -14.0);
+  ctx.quadraticCurveTo(4.2, -10.8, 0, -11.6);
+  ctx.quadraticCurveTo(-4.8, -10.8, -10.5, -14.2);
+  ctx.closePath();
   ctx.fill();
 
-  // Sunlit upper canopy puffs
+  // Sunlit upper crown foliage cluster
   ctx.fillStyle = foliageColor;
   ctx.beginPath();
-  ctx.arc(-2.6, -14.8, 4.3, 0, Math.PI * 2);
-  ctx.arc(2.6, -14.2, 4.1, 0, Math.PI * 2);
-  ctx.arc(0, -17.4, 4.9, 0, Math.PI * 2);
+  ctx.moveTo(-8.8, -17.6);
+  ctx.bezierCurveTo(-9.6, -21.8, -6.2, -24.8, -2.4, -24.2);
+  ctx.bezierCurveTo(-0.8, -28.0, 4.4, -27.6, 5.8, -23.6);
+  ctx.bezierCurveTo(9.2, -22.8, 10.2, -18.8, 7.6, -16.8);
+  ctx.quadraticCurveTo(2.4, -15.4, -1.6, -16.6);
+  ctx.quadraticCurveTo(-5.6, -15.6, -8.8, -17.6);
+  ctx.closePath();
   ctx.fill();
+  ctx.restore();
+}
+
+function drawConiferSilhouette2D(ctx, x, y, scale = 1, lightCol = '#1f6f43', darkCol = '#124229', trunkCol = '#5c3318') {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 1.0, 7.5, 2.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = trunkCol;
+  ctx.fillRect(-1.5, -8, 3.0, 9.2);
+
+  const tiers = [
+    { topY: -22, botY: -7.5, halfW: 9.8 },
+    { topY: -29, botY: -14.5, halfW: 7.8 },
+    { topY: -36, botY: -22.0, halfW: 5.5 }
+  ];
+  for (const t of tiers) {
+    ctx.fillStyle = darkCol;
+    ctx.beginPath();
+    ctx.moveTo(0, t.topY);
+    ctx.quadraticCurveTo(t.halfW * 0.45, (t.topY + t.botY) * 0.56, t.halfW, t.botY);
+    ctx.quadraticCurveTo(0, t.botY + 2.4, -t.halfW, t.botY);
+    ctx.quadraticCurveTo(-t.halfW * 0.45, (t.topY + t.botY) * 0.56, 0, t.topY);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sunlit left bough edge
+    ctx.fillStyle = lightCol;
+    ctx.beginPath();
+    ctx.moveTo(0, t.topY);
+    ctx.quadraticCurveTo(-t.halfW * 0.36, (t.topY + t.botY) * 0.56, -t.halfW * 0.88, t.botY - 0.6);
+    ctx.quadraticCurveTo(-t.halfW * 0.20, t.botY + 0.6, 0.4, t.botY - 1.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawLayeredBotanicalForest(ctx, x, y, w, h, { isDark = true, clearCenterHalfW = 48 } = {}) {
+  ctx.save();
+  const cx = x + w * 0.5;
+  const ridgeY = (px) => {
+    const u = (px - x) / Math.max(1, w);
+    return y + Math.sin(u * Math.PI * 3.1 + 0.4) * 3.6 + Math.cos(u * Math.PI * 6.7 - 0.8) * 1.8;
+  };
+
+  // 1) Distant rolling treeline silhouette behind the soil bank (clears center corridor)
+  ctx.fillStyle = isDark ? 'rgba(13, 62, 42, 0.72)' : 'rgba(21, 94, 58, 0.48)';
+  ctx.beginPath();
+  ctx.moveTo(x, y + 6);
+  const bgSteps = Math.max(24, Math.round(w / 18));
+  for (let i = 0; i <= bgSteps; i += 1) {
+    const px = x + (i / bgSteps) * w;
+    const distC = Math.abs(px - cx);
+    const clearDip = distC < clearCenterHalfW ? 0.14 : Math.min(1, (distC - clearCenterHalfW) / 36);
+    const crownH = (12 + Math.abs(Math.sin(i * 1.37)) * 18 + Math.abs(Math.cos(i * 2.13)) * 8) * clearDip;
+    ctx.lineTo(px, ridgeY(px) - crownH);
+  }
+  ctx.lineTo(x + w, y + 6);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2) Rolling organic soil & mossy meadow bank (no flat rectangular top edge!)
+  const soil = ctx.createLinearGradient(0, y - 4, 0, y + h);
+  soil.addColorStop(0, isDark ? '#1e7a43' : '#16a34a');
+  soil.addColorStop(0.26, isDark ? '#134e2c' : '#15803d');
+  soil.addColorStop(0.62, isDark ? '#3a2a1e' : '#6c3e20');
+  soil.addColorStop(1, isDark ? '#271c15' : '#4f2c15');
+  ctx.fillStyle = soil;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  for (let i = 0; i <= bgSteps; i += 1) {
+    const px = x + (i / bgSteps) * w;
+    ctx.lineTo(px, ridgeY(px));
+  }
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft grass highlight rim
+  ctx.strokeStyle = isDark ? 'rgba(74, 222, 128, 0.34)' : 'rgba(134, 239, 172, 0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  for (let i = 0; i <= bgSteps; i += 1) {
+    const px = x + (i / bgSteps) * w;
+    const py = ridgeY(px);
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // 3) Varied multi-species midground & foreground forest (12..28 trees, clear center ray corridor)
+  const treeCount = Math.max(12, Math.min(28, Math.round(w / 40)));
+  for (let t = 0; t < treeCount; t += 1) {
+    const jitter = (Math.sin(t * 4.37 + 1.1) * 0.5) * (w / treeCount) * 0.48;
+    const tx = x + 18 + (t / Math.max(1, treeCount - 1)) * (w - 36) + jitter;
+    if (Math.abs(tx - cx) < clearCenterHalfW) continue;
+    const baseY = ridgeY(tx) + 2;
+    const sc = 0.72 + ((t * 37) % 10) * 0.088;
+    if (t % 3 === 1) {
+      drawConiferSilhouette2D(
+        ctx, tx, baseY, sc * 0.96,
+        isDark ? '#2f8f54' : '#228b4e',
+        isDark ? '#14442a' : '#124a2b',
+        isDark ? '#4a2c18' : '#5c3318'
+      );
+    } else {
+      drawTreeDetailed(
+        ctx, tx, baseY, sc,
+        isDark ? (t % 2 === 0 ? '#32a852' : '#40b85c') : '#22c55e',
+        isDark ? '#14522a' : '#15803d',
+        isDark ? '#4d2c17' : '#613419'
+      );
+    }
+  }
+
+  // 4) Low botanical shrub tufts along foreground edge (leaving center ray corridor clear)
+  const bushCount = Math.max(8, Math.round(w / 62));
+  for (let b = 0; b < bushCount; b += 1) {
+    const bx = x + 28 + (b / Math.max(1, bushCount - 1)) * (w - 56);
+    if (Math.abs(bx - cx) < clearCenterHalfW + 8) continue;
+    const by = ridgeY(bx) + 3;
+    const r = 6 + (b % 3) * 2.4;
+    ctx.fillStyle = isDark ? '#16552f' : '#166534';
+    ctx.beginPath();
+    ctx.ellipse(bx, by - r * 0.25, r * 1.3, r * 0.58, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore();
 }
 

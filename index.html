@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=10">
-  <link rel="stylesheet" href="./styles/main.css?v=34">
+  <link rel="stylesheet" href="./styles/main.css?v=35">
 </head>
 
 <body class="ac-stage-view">
@@ -169,6 +169,7 @@
                 <button type="button" class="ac-seg-btn is-active" data-zone-overlay="latitude">3 เขตละติจูด</button>
                 <button type="button" class="ac-seg-btn" data-zone-overlay="koppen">เคิปเปน</button>
               </div>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1A">รีเซ็ตมุมกล้อง 3 มิติ</button>
             </details>
           </div>
 
@@ -648,6 +649,10 @@
 
       <div class="ac-stage-top">
         <div class="ac-toolbar-pill" id="acSubViewBar" role="toolbar" aria-label="มุมมองย่อย"></div>
+        <div class="ac-toolbar-pill ac-viewmode-pill" id="acViewModeBar" role="group" aria-label="สลับมุมมอง 3 มิติ หรือ Diagram 2 มิติ">
+          <button type="button" class="ac-chip-btn is-active" id="btnViewMode3D" data-view-mode="3d" aria-pressed="true">3 มิติ</button>
+          <button type="button" class="ac-chip-btn" id="btnViewMode2D" data-view-mode="diagram" aria-pressed="false">Diagram 2 มิติ</button>
+        </div>
         <div class="ac-toolbar-pill">
           <button type="button" class="ac-chip-btn" id="acDisplayBtn" aria-expanded="false" aria-controls="acDisplayPopover">
             <span>แสดงผล ▾</span>
@@ -846,7 +851,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=10';
-    import { initAtmosphericApp } from './js/app.js?v=34';
+    import { initAtmosphericApp } from './js/app.js?v=35';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

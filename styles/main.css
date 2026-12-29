@@ -216,7 +216,8 @@ a:focus-visible {
 .ac-wind-sub[hidden],
 .ac-ekman-controls[hidden],
 .ac-switch-row[hidden],
-.ac-chip-btn[hidden] {
+.ac-chip-btn[hidden],
+.ac-viewmode-pill[hidden] {
   display: none !important;
 }
 
@@ -322,6 +323,24 @@ a:focus-visible {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent);
+}
+
+.ac-viewmode-pill {
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 3px 4px;
+}
+
+.ac-viewmode-pill .ac-chip-btn {
+  min-height: 30px;
+  padding: 0 9px;
+  font-size: 0.74rem;
+}
+
+.ac-viewmode-pill .ac-chip-btn:disabled,
+.ac-viewmode-pill .ac-chip-btn[aria-disabled="true"] {
+  opacity: 0.48;
+  cursor: not-allowed;
 }
 
 .ac-chip-btn svg {
