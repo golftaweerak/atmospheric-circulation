@@ -22,12 +22,13 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js??v=38';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js??v=38';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js??v=38';
+} from '../core/physics-circulation3d.js?v=39';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=39';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=39';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
+import { renderAsiaMonsoonDiorama3D } from './diorama-mode3-3d.js?v=39';
 
 const monsoonFlowField = new StreamlineField2D(1600, 5);
 
@@ -459,7 +460,8 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
   const dt = clamp(dtSec || 0, 0, 0.05);
 
   // === Aurora Real-World Engine v3: WebGL2 Natural Earth 3D Globe + Spherical Streamlines ===
-  const rw3A = renderRealWorldGlobe(ctx, rect, {
+  const isDiagram2D = state.viewMode === 'diagram';
+  const rw3A = isDiagram2D ? { rendered: false } : renderRealWorldGlobe(ctx, rect, {
     cx,
     cy,
     radiusPx: R,
@@ -1046,6 +1048,30 @@ function renderSubView3B(ctx, rect, state, timeSec, labelQueue, layoutOpts) {
   const isSW = centers.regime === 'SW';
   const isNE = centers.regime === 'NE';
   const isDrySpell = monthIdx === 6;
+
+  // Real-World 3D Asian–Thai Monsoon Relief Terrain (skipped in Diagram 2D mode)
+  if (state.viewMode !== 'diagram') {
+    const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 30) };
+    const dio3B = renderAsiaMonsoonDiorama3D(ctx, dioRect, { monthIndex: monthIdx, monsoonStrength: mStr }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+    if (dio3B.rendered) {
+      const a = dio3B.anchors;
+      const regTxt = isSW ? 'มรสุม SW (ฤดูฝน)' : (isNE ? 'มรสุม NE (ฤดูหนาว)' : 'ช่วงเปลี่ยนฤดูมรสุม');
+      labelQueue.push({
+        sx: rect.x + rect.w * 0.5,
+        sy: rect.y + 12,
+        text: `${regTxt} • ${MONTH_NAMES_TH[monthIdx]} (ลากหมุน / ซูมได้)`,
+        opts: { tier: 'primary', fontSize: 10.4, priority: 1 }
+      });
+      if (a.low?.visible) labelQueue.push({ sx: a.low.sx, sy: a.low.sy, text: 'L', opts: { color: pal.lowL, fontSize: 20, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      if (a.high?.visible) labelQueue.push({ sx: a.high.sx, sy: a.high.sy, text: 'H', opts: { color: pal.highH, fontSize: 20, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      if (a.thailand?.visible) labelQueue.push({ sx: a.thailand.sx, sy: a.thailand.sy, text: 'ประเทศไทย', opts: { color: pal.accent, fontSize: 9.4, weight: '600', priority: 1 } });
+      if (a.itczMid?.visible) labelQueue.push({ sx: a.itczMid.sx, sy: a.itczMid.sy - 8, text: 'ร่องมรสุม (ITCZ)', opts: { color: isDark ? pal.itcz : '#b45309', fontSize: 9.0, weight: '600', priority: 1 } });
+      if (showSec && a.himalaya?.visible) labelQueue.push({ sx: a.himalaya.sx, sy: a.himalaya.sy - 8, text: 'หิมาลัย / ทิเบต', opts: { tier: 'secondary', fontSize: 8.6, priority: 2 } });
+      if (showSec && isSW && a.andaman?.visible) labelQueue.push({ sx: a.andaman.sx - 12, sy: a.andaman.sy + 14, text: 'ฝนหน้าเขาอันดามัน', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 8.6, priority: 2 } });
+      if (showSec && isNE && a.gulf?.visible) labelQueue.push({ sx: a.gulf.sx + 14, sy: a.gulf.sy + 14, text: 'ฝนภาคใต้ฝั่งอ่าวไทย', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 8.6, priority: 2 } });
+      return;
+    }
+  }
 
   // Aspect-locked geographic projection (cos 15° ratio) centered cleanly in rect!
   const pad = 12;

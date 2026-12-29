@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js??v=38';
-import { clamp } from '../core/physics-radiation.js??v=38';
+} from '../core/physics-ocean-enso.js?v=39';
+import { clamp } from '../core/physics-radiation.js?v=39';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js??v=38';
+} from './canvas-labels.js?v=39';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -1731,7 +1731,8 @@ function renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts,
   const cx = rect.x + rect.w * 0.50;
   const cy = rect.y + rect.h * 0.50;
 
-  const rw = renderRealWorldGlobe(ctx, rect, {
+  const isDiagram2D = state.viewMode === 'diagram';
+  const rw = isDiagram2D ? { rendered: false } : renderRealWorldGlobe(ctx, rect, {
     cx,
     cy,
     radiusPx: R,
@@ -1772,6 +1773,61 @@ function renderThermohaline4D(ctx, rect, state, timeSec, labelQueue, layoutOpts,
         text: txt,
         opts: { color: col, fontSize: 9.0, weight: '600', priority: 1 }
       });
+    }
+  } else if (isDiagram2D) {
+    // Full 2D Natural Earth World Map with Thermohaline Conveyor Overlay (0 WebGL contexts!)
+    const mapRect = { x: rect.x + 12, y: rect.y + 28, w: Math.max(160, rect.w - 24), h: Math.max(120, rect.h - 50) };
+    const wm = drawWorldBasemap(ctx, mapRect, { isDark, dpr: layoutOpts.dpr || 1 });
+    const proj2D = wm.ready
+      ? (lon, lat) => wm.geoProj.project(lon, lat)
+      : (lon, lat) => ({
+          x: mapRect.x + ((lon + 180) / 360) * mapRect.w,
+          y: mapRect.y + ((90 - lat) / 180) * mapRect.h,
+          valid: true
+        });
+    if (!wm.ready) {
+      ctx.save();
+      ctx.fillStyle = isDark ? 'rgba(8, 36, 62, 0.85)' : 'rgba(186, 230, 253, 0.85)';
+      ctx.fillRect(mapRect.x, mapRect.y, mapRect.w, mapRect.h);
+      ctx.restore();
+    }
+    const drawThcPath2D = (pts, col, dashed) => {
+      if (!Array.isArray(pts) || pts.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = Math.max(2.0, 2.2 + thc.strengthNorm * 1.4);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      if (dashed) ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      let prev = null;
+      for (const [lo, la] of pts) {
+        const p = proj2D(lo, la);
+        if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) { prev = null; continue; }
+        if (!prev || Math.abs(p.x - prev.x) > mapRect.w * 0.45) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+        prev = p;
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawThcPath2D(THC_BELT_PATHS.warmSurfaceMain, '#f97316', false);
+    drawThcPath2D(THC_BELT_PATHS.deepAtlanticPacific, '#38bdf8', true);
+    drawThcPath2D(THC_BELT_PATHS.deepIndianBranch, '#60a5fa', true);
+    drawThcPath2D(THC_BELT_PATHS.aabwBranch, '#818cf8', true);
+    for (const [lo, la, txt, col] of [
+      [-21, 62.5, 'NADW จมตัว', '#38bdf8'],
+      [-34, -66, 'AABW ก้นสมุทร', '#818cf8'],
+      [-155, 42, 'ลอยตัวแปซิฟิก', '#fbbf24'],
+      [72, -15, 'ลอยตัวอินเดีย', '#fbbf24']
+    ]) {
+      const p = proj2D(lo, la);
+      if (!p || !Number.isFinite(p.x)) continue;
+      ctx.save();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      labelQueue.push({ sx: p.x, sy: p.y - 10, text: txt, opts: { color: col, fontSize: 8.8, weight: '600', priority: 1 } });
     }
   } else {
     // Graceful Node fallback schematic

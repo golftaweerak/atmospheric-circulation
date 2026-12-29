@@ -125,6 +125,19 @@ export function computeAtmospherePressureHpa(altKm) {
 }
 
 /**
+ * Air density profile (kg/m^3) from ideal gas law: rho = P / (R_d * T_K).
+ * Yields ~1.23 kg/m^3 at sea level and decreases monotonically through 120 km.
+ */
+export function computeAtmosphereDensityKgM3(altKm, opts = {}) {
+  const h = clamp(altKm, 0, 120);
+  const pPa = 1013.25 * Math.exp(-h / 7.6) * 100;
+  const tempK = Math.max(120, computeAtmosphereTemperatureC(h, opts) + 273.15);
+  const rho = pPa / (287.05 * tempK);
+  if (!Number.isFinite(rho) || rho <= 0) return 0;
+  return Number(rho.toPrecision(3));
+}
+
+/**
  * Standard / interactive Atmosphere temperature profile (0–120 km).
  * Supports latitude-shifted tropopause height (16 km equator -> 8 km poles)
  * and variable stratospheric ozone concentration (0..150%).

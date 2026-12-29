@@ -12,6 +12,7 @@ import {
   computeLatitudeInsolationProfile,
   computeAtmosphereTemperatureC,
   computeAtmospherePressureHpa,
+  computeAtmosphereDensityKgM3,
   computeAtmosphereProfile,
   computeOceanAlbedo,
   computeRadiationBudget,
@@ -624,8 +625,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css??v=38'));
-  assert.ok(html.includes('./js/app.js??v=38'));
+  assert.ok(html.includes('./styles/main.css?v=39'));
+  assert.ok(html.includes('./js/app.js?v=39'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -709,7 +710,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v38'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v39'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -745,7 +746,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '37') {
+          } else if (m[2] !== '39') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1399,6 +1400,85 @@ test('Phase 1: PBR InstancedMesh forest, 2D layered botanical forest, dual 3D/Di
     const maxAllowedRects = cfg.st.mode1SubView === '1A' ? 2 : 0;
     assert.ok(mc.log.roundRects <= maxAllowedRects, `roundRect leak (${mc.log.roundRects} > ${maxAllowedRects}) in ${JSON.stringify(cfg.st)}`);
     assert.equal(mc.log.nanCoords, 0, `NaN leak in ${JSON.stringify(cfg.st)}`);
+  }
+});
+
+test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D), air density & Gate 8 PBR guardrails', () => {
+  // 1. Air density profile rho(z) is accurate at sea level and decreases monotonically through 120 km
+  const rho0 = computeAtmosphereDensityKgM3(0);
+  assert.ok(rho0 > 1.18 && rho0 < 1.28, `Expected sea-level air density ~1.23 kg/m^3, got ${rho0}`);
+  let prevRho = rho0;
+  for (const km of [5, 12, 28, 50, 85, 120]) {
+    const r = computeAtmosphereDensityKgM3(km);
+    assert.ok(Number.isFinite(r) && r > 0 && r < prevRho, `Density must decay strictly at ${km} km (${r} vs ${prevRho})`);
+    prevRho = r;
+  }
+
+  // 2. Static guardrails on the 3 new lazy 3D diorama modules (zero toy primitives, zero rAF, night-safe PBR, toneMapping restore)
+  const renderDir = path.join(ROOT_DIR, 'js', 'render');
+  const newMods = ['diorama-mode1-3d.js', 'diorama-mode2-3d.js', 'diorama-mode3-3d.js'];
+  for (const modName of newMods) {
+    const raw = fs.readFileSync(path.join(renderDir, modName), 'utf8');
+    const code = raw.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    assert.equal(/ConeGeometry/.test(code), false, `${modName} must not use ConeGeometry`);
+    assert.equal(/CylinderGeometry/.test(code), false, `${modName} must not use CylinderGeometry`);
+    assert.equal(/SphereGeometry/.test(code), false, `${modName} must not use SphereGeometry`);
+    assert.equal(/setAnimationLoop/.test(code), false, `${modName} must not use setAnimationLoop`);
+    assert.equal(/requestAnimationFrame/.test(code), false, `${modName} must not call requestAnimationFrame`);
+    assert.equal(/(?:river|water|tree|mangrove|terrain|foliage|mountain)[A-Za-z0-9_]*\s*=\s*new\s+THREE\.MeshBasicMaterial/i.test(code), false, `${modName} must not use unlit MeshBasicMaterial on natural surfaces`);
+    assert.ok(code.includes('createInstancedForest'), `${modName} must use createInstancedForest()`);
+    assert.ok(code.includes('applySpriteDaylight'), `${modName} must dim sprites with applySpriteDaylight()`);
+    assert.ok(code.includes('DIORAMA_TONE_MAPPING') && /finally\s*\{[\s\S]*?toneMapping\s*=\s*prevToneMapping/.test(code), `${modName} must restore ACESFilmicToneMapping inside finally`);
+  }
+
+  // 3. SW precache, HTML reset button, and app.js full 12-subview dual-mode wiring
+  const swSrc = readText('sw.js');
+  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v39'"));
+  for (const modName of newMods) {
+    assert.ok(swSrc.includes(`./js/render/${modName}`), `sw.js must precache ${modName}`);
+  }
+  const html = readText('index.html');
+  assert.ok(html.includes('id="btnResetCamActive"'), 'index.html must include #btnResetCamActive inside #acViewModeBar');
+  assert.ok(html.includes('./styles/main.css?v=39') && html.includes('./js/app.js?v=39'), 'index.html must use clean single ?v=39');
+  const appSrc = readText('js/app.js');
+  assert.ok(appSrc.includes('disposeMode1Dioramas3D()') && appSrc.includes('disposeMode2Dioramas3D()') && appSrc.includes('disposeMode3Dioramas3D()'), 'app.js must dispose all 3 new diorama engines on pagehide');
+  assert.ok(/function hasDualViewMode[\s\S]{0,180}mode1[\s\S]{0,60}mode2[\s\S]{0,60}mode3[\s\S]{0,60}mode4/.test(appSrc), 'hasDualViewMode must cover all 4 modes (12 subviews)');
+  assert.ok(appSrc.includes('ORBIT_CAMERAS'), 'app.js must use unified ORBIT_CAMERAS map');
+
+  // 4. Headless renders of ALL 12 subviews in BOTH 3d and diagram modes (0 NaN, <= allowed roundRects)
+  const rect = { x: 0, y: 64, w: 960, h: 520 };
+  const baseLayers = { showSecondaryLabels: true, showIsobars: true, showForceVectors: true, showStormClouds: true, showSurfaceWinds3D: true, showUpperWinds3D: true, showAtmShell3D: true, showGlobeClouds3D: true };
+  const cases = [
+    ['m1', { mode1SubView: '1A', monthIndex: 5, probeLatDeg: 15, layers: baseLayers }],
+    ['m1', { mode1SubView: '1B', surfaceId: 'forest', solarAltDeg: 62, cloudCoverPct: 25, aerosolPct: 10, layers: baseLayers }],
+    ['m1', { mode1SubView: '1B', surfaceId: 'ocean', solarAltDeg: 22, cloudCoverPct: 10, aerosolPct: 5, layers: baseLayers }],
+    ['m1', { mode1SubView: '1C', probeAltKm: 28, ozonePct: 100, atmoLatDeg: 45, layers: baseLayers }],
+    ['m1', { mode1SubView: '1D', mountainHeightKm: 2.5, baseRhPct: 78, baseTempC: 30, windSpeedMs: 10, layers: baseLayers }],
+    ['m2', { mode2SubView: '2A', windSubMode: 'cities', tempLeftC: 22, tempRightC: 34, layers: baseLayers }],
+    ['m2', { mode2SubView: '2A', windSubMode: 'coast', coastHour: 14, coastTimeOfDay: 'day', layers: baseLayers }],
+    ['m2', { mode2SubView: '2A', windSubMode: 'valley', valleyHour: 13, valleyTimeOfDay: 'day', layers: baseLayers }],
+    ['m2', { mode2SubView: '2A', windSubMode: 'monsoon', monsoonDeltaC: 7, monsoonSeason: 'summer', layers: baseLayers }],
+    ['m2', { mode2SubView: '2B', pressureCenterType: 'L', altitudeMode: 'surface', windHemiView: 'nh', latDeg: 15, pressureGradHpa: 1.5, isobarCurvaturePct: 33, frictionCoeff: 0.35, layers: baseLayers }],
+    ['m2', { mode2SubView: '2B', pressureCenterType: 'H', altitudeMode: 'geostrophic', windHemiView: 'dual', latDeg: 25, pressureGradHpa: 1.8, isobarCurvaturePct: 0, frictionCoeff: 0, layers: baseLayers }],
+    ['m3', { mode3SubView: '3A', omegaScale: 1.0, rotatingEarth: true, monthIndex: 5, layers: baseLayers }],
+    ['m3', { mode3SubView: '3B', monthIndex: 5, monsoonStrength: 1.0, layers: baseLayers }],
+    ['m4', { mode4SubView: '4A', mode4AProjection: 'globe3d', gyreWindPct: 100, gyreOmegaScale: 1.0, layers: baseLayers }],
+    ['m4', { mode4SubView: '4B', oniIndex: 0, layers: baseLayers }],
+    ['m4', { mode4SubView: '4C', ekmanLatDeg: -15, ekmanWindDirDeg: 0, layers: baseLayers }],
+    ['m4', { mode4SubView: '4D', thcTempC: 3.0, thcSalinityPsu: 35.2, greenlandMeltSv: 0.0, layers: baseLayers }]
+  ];
+  for (const vm of ['3d', 'diagram']) {
+    for (const [fn, st] of cases) {
+      const fullSt = { ...st, viewMode: vm, ...(st.mode4SubView === '4A' ? { mode4AProjection: vm === 'diagram' ? 'map2d' : 'globe3d' } : {}) };
+      const mc = makeMockCtx();
+      if (fn === 'm1') renderMode1Radiation(mc, rect, fullSt, 0.5, { isDark: true });
+      else if (fn === 'm2') renderMode2PressureWind(mc, rect, fullSt, 0.016, 0.5, { isDark: true });
+      else if (fn === 'm3') renderMode3Circulation3D(mc, rect, fullSt, { yawDeg: 100, pitchDeg: 14, zoom: 1 }, 0.016, 0.5, { isDark: true });
+      else renderMode4OceanEnso(mc, rect, fullSt, 0.016, 0.5, { isDark: true }, {});
+      const maxRects = st.mode1SubView === '1A' ? 2 : 0;
+      assert.ok(mc.log.roundRects <= maxRects, `roundRect leak (${mc.log.roundRects} > ${maxRects}) in ${fn} ${vm} ${JSON.stringify(st.mode1SubView || st.mode2SubView || st.mode3SubView || st.mode4SubView)}`);
+      assert.equal(mc.log.nanCoords, 0, `NaN leak in ${fn} ${vm}`);
+    }
   }
 });
 

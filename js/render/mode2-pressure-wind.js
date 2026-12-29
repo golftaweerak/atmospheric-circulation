@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js??v=38';
-import { clamp } from '../core/physics-radiation.js??v=38';
+} from '../core/physics-wind.js?v=39';
+import { clamp } from '../core/physics-radiation.js?v=39';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,9 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js??v=38';
+} from './canvas-labels.js?v=39';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
+import {
+  renderThermalCitiesDiorama3D,
+  renderMonsoonSectionDiorama3D,
+  renderIsobarForcesDiorama3D
+} from './diorama-mode2-3d.js?v=39';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -199,33 +204,66 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     valleyTimeOfDay: state.valleyTimeOfDay || 'day'
   });
 
-  // 3D Orbit Diorama path for Coastal Sea/Land Breeze & Valley/Mountain Breeze (skipped in Diagram 2D mode)
-  if (info.subMode === 'coast' || info.subMode === 'valley') {
+  // 3D Orbit Diorama paths for ALL 2A sub-modes (skipped in Diagram 2D mode)
+  if (state.viewMode !== 'diagram') {
     const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 32) };
-    const dio = state.viewMode === 'diagram'
-      ? { rendered: false }
-      : renderLocalWindDiorama3D(ctx, dioRect, { ...info, localHour: info.localHour ?? info.coastHour ?? info.valleyHour }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
-    if (dio.rendered) {
-      const a = dio.anchors;
-      labelQueue.push({
-        sx: rect.x + rect.w * 0.5,
-        sy: rect.y + 12,
-        text: `${info.titleTh} • ลม ${info.windSpeedMs} m/s (ลากหมุน / ซูมได้)`,
-        opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
-      });
-      if (info.subMode === 'valley') {
-        const minTopY = rect.y + 36;
-        if (a.leftPeak?.visible) labelQueue.push({ sx: a.leftPeak.sx, sy: Math.max(minTopY, a.leftPeak.sy), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (a.rightPeak?.visible) labelQueue.push({ sx: a.rightPeak.sx, sy: Math.max(minTopY + 18, a.rightPeak.sy + 14), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.2, weight: '600', priority: 1 } });
-        if (a.valleyFloor?.visible) labelQueue.push({ sx: a.valleyFloor.sx, sy: Math.max(minTopY, a.valleyFloor.sy), text: `หุบเขา ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (info.fogIntensity > 0.15 && a.fog?.visible) labelQueue.push({ sx: a.fog.sx, sy: Math.max(minTopY, a.fog.sy - 8), text: 'หมอกในหุบเขายามเช้ามืด', opts: { color: '#e0f2fe', haloColor: 'rgba(6,11,25,0.85)', fontSize: 9.4, weight: '600', priority: 1 } });
-        if (info.ridgeCloudOpacity > 0.15 && a.leftCloud?.visible) labelQueue.push({ sx: a.leftCloud.sx, sy: Math.max(minTopY, a.leftCloud.sy - 12), text: 'เมฆเหนือสันเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
-      } else {
-        if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy, text: `พื้นดิน ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy, text: `ทะเล ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
-        if (a.smoke?.visible) labelQueue.push({ sx: a.smoke.sx, sy: a.smoke.sy, text: info.surfaceFlowDir === 0 ? 'ควันลอยตรง (ลมสงบ)' : (info.surfaceFlowDir < 0 ? 'ควันเอนเข้าฝั่ง' : 'ควันเอนออกทะเล'), opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+    if (info.subMode === 'coast' || info.subMode === 'valley') {
+      const dio = renderLocalWindDiorama3D(ctx, dioRect, { ...info, localHour: info.localHour ?? info.coastHour ?? info.valleyHour }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+      if (dio.rendered) {
+        const a = dio.anchors;
+        labelQueue.push({
+          sx: rect.x + rect.w * 0.5,
+          sy: rect.y + 12,
+          text: `${info.titleTh} • ลม ${info.windSpeedMs} m/s (ลากหมุน / ซูมได้)`,
+          opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
+        });
+        if (info.subMode === 'valley') {
+          const minTopY = rect.y + 36;
+          if (a.leftPeak?.visible) labelQueue.push({ sx: a.leftPeak.sx, sy: Math.max(minTopY, a.leftPeak.sy), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+          if (a.rightPeak?.visible) labelQueue.push({ sx: a.rightPeak.sx, sy: Math.max(minTopY + 18, a.rightPeak.sy + 14), text: `สันเขา ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.2, weight: '600', priority: 1 } });
+          if (a.valleyFloor?.visible) labelQueue.push({ sx: a.valleyFloor.sx, sy: Math.max(minTopY, a.valleyFloor.sy), text: `หุบเขา ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+          if (info.fogIntensity > 0.15 && a.fog?.visible) labelQueue.push({ sx: a.fog.sx, sy: Math.max(minTopY, a.fog.sy - 8), text: 'หมอกในหุบเขายามเช้ามืด', opts: { color: '#e0f2fe', haloColor: 'rgba(6,11,25,0.85)', fontSize: 9.4, weight: '600', priority: 1 } });
+          if (info.ridgeCloudOpacity > 0.15 && a.leftCloud?.visible) labelQueue.push({ sx: a.leftCloud.sx, sy: Math.max(minTopY, a.leftCloud.sy - 12), text: 'เมฆเหนือสันเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+        } else {
+          if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy, text: `พื้นดิน ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+          if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy, text: `ทะเล ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : pal.highH, fontSize: 9.5, weight: '600', priority: 1 } });
+          if (a.smoke?.visible) labelQueue.push({ sx: a.smoke.sx, sy: a.smoke.sy, text: info.surfaceFlowDir === 0 ? 'ควันลอยตรง (ลมสงบ)' : (info.surfaceFlowDir < 0 ? 'ควันเอนเข้าฝั่ง' : 'ควันเอนออกทะเล'), opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+        }
+        return;
       }
-      return;
+    } else if (info.subMode === 'cities') {
+      const dio = renderThermalCitiesDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+      if (dio.rendered) {
+        const a = dio.anchors;
+        labelQueue.push({
+          sx: rect.x + rect.w * 0.5,
+          sy: rect.y + 12,
+          text: `${info.titleTh} • ลม ${info.windSpeedMs} m/s (ลากหมุน / ซูมได้)`,
+          opts: { tier: 'primary', fontSize: 10.4, priority: 1 }
+        });
+        if (a.leftCity?.visible) labelQueue.push({ sx: a.leftCity.sx, sy: a.leftCity.sy + 10, text: `เมือง A ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : (info.leftSurfacePressure === 'H' ? pal.highH : pal.primary), fontSize: 9.5, weight: '600', priority: 1 } });
+        if (a.rightCity?.visible) labelQueue.push({ sx: a.rightCity.sx, sy: a.rightCity.sy + 10, text: `เมือง B ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : (info.rightSurfacePressure === 'H' ? pal.highH : pal.primary), fontSize: 9.5, weight: '600', priority: 1 } });
+        if (info.surfaceFlowDir !== 0 && a.leftTop?.visible && a.rightTop?.visible) {
+          const leftWarm = info.leftSurfacePressure === 'L';
+          labelQueue.push({ sx: a.leftTop.sx, sy: Math.max(rect.y + 36, a.leftTop.sy), text: leftWarm ? 'H บน (ขยายตัว)' : 'L บน (หดตัว)', opts: { color: leftWarm ? pal.highH : pal.lowL, fontSize: 8.8, weight: '600', priority: 2 } });
+          labelQueue.push({ sx: a.rightTop.sx, sy: Math.max(rect.y + 36, a.rightTop.sy), text: leftWarm ? 'L บน (หดตัว)' : 'H บน (ขยายตัว)', opts: { color: leftWarm ? pal.lowL : pal.highH, fontSize: 8.8, weight: '600', priority: 2 } });
+        }
+        return;
+      }
+    } else if (info.subMode === 'monsoon') {
+      const dio = renderMonsoonSectionDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+      if (dio.rendered) {
+        const a = dio.anchors;
+        labelQueue.push({
+          sx: rect.x + rect.w * 0.5,
+          sy: rect.y + 12,
+          text: `${info.titleTh} • ลม ${info.windSpeedMs} m/s (ลากหมุน / ซูมได้)`,
+          opts: { tier: 'primary', fontSize: 10.4, priority: 1 }
+        });
+        if (a.land?.visible) labelQueue.push({ sx: a.land.sx, sy: a.land.sy + 12, text: `ทวีปเอเชีย ${info.leftTempC}°C (${info.leftSurfacePressure})`, opts: { color: info.leftSurfacePressure === 'L' ? pal.lowL : (info.leftSurfacePressure === 'H' ? pal.highH : pal.primary), fontSize: 9.4, weight: '600', priority: 1 } });
+        if (a.sea?.visible) labelQueue.push({ sx: a.sea.sx, sy: a.sea.sy + 12, text: `มหาสมุทรอินเดีย ${info.rightTempC}°C (${info.rightSurfacePressure})`, opts: { color: info.rightSurfacePressure === 'L' ? pal.lowL : (info.rightSurfacePressure === 'H' ? pal.highH : pal.primary), fontSize: 9.4, weight: '600', priority: 1 } });
+        return;
+      }
     }
   }
 
@@ -1162,6 +1200,58 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
   const modeTxt = state.altitudeMode === 'geostrophic'
     ? (isEqSingle ? 'ไร้แรง CF' : 'PGF = CF (ลมจีโอสโตรฟิก)')
     : (state.altitudeMode === 'upper' ? 'ลมระดับบน' : 'ลมผิวพื้น');
+
+  // Real-World 3D Pressure Surface & 4-Force Basin Diorama (skipped in Diagram 2D mode)
+  if (state.viewMode !== 'diagram') {
+    const absLat = isDual ? Math.max(10, Math.abs(state.latDeg || 20)) : (state.latDeg ?? 15);
+    const fsArgs = (lat) => ({
+      pressureCenterType: state.pressureCenterType || 'L',
+      pressureGradHpaPer100Km: state.pressureGradHpa ?? 1.5,
+      latDeg: lat,
+      altitudeMode: state.altitudeMode || 'surface',
+      frictionCoeff: state.frictionCoeff ?? 0.35,
+      radiusKm: stormR,
+      isobarCurvaturePct: curvePct
+    });
+    const windData = isDual
+      ? { isDual: true, fsNH: computeWindForces(fsArgs(absLat)), fsSH: computeWindForces(fsArgs(-absLat)) }
+      : { isDual: false, fs: computeWindForces(fsArgs(absLat)) };
+    const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 30) };
+    const dio2B = renderIsobarForcesDiorama3D(ctx, dioRect, windData, state, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+    if (dio2B.rendered) {
+      const isLow = (state.pressureCenterType || 'L') === 'L';
+      labelQueue.push({
+        sx: rect.x + rect.w * 0.5,
+        sy: rect.y + 12,
+        text: isDual
+          ? `เทียบ 2 ซีกโลก • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`
+          : `พื้นผิวความกด 3 มิติ • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`,
+        opts: { tier: 'primary', fontSize: 10.3, priority: 1 }
+      });
+      const emitBasinLabels = (ba, fs, header) => {
+        if (!ba) return;
+        if (header && ba.topWeather?.visible) {
+          labelQueue.push({ sx: ba.topWeather.sx, sy: Math.max(rect.y + 34, ba.topWeather.sy - 16), text: header, opts: { tier: 'primary', fontSize: 9.2, priority: 1 } });
+        }
+        if (ba.center?.visible) {
+          labelQueue.push({ sx: ba.center.sx, sy: ba.center.sy, text: fs.pressureCenterType, opts: { color: fs.pressureCenterType === 'L' ? pal.lowL : pal.highH, fontSize: isDual ? 18 : 22, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+        }
+        if (showForces) {
+          if (ba.pgfTip?.visible) labelQueue.push({ sx: ba.pgfTip.sx, sy: ba.pgfTip.sy - 8, text: 'PGF', opts: { color: isDark ? '#fca5a5' : '#b91c1c', fontSize: 9.0, weight: '600', priority: 1 } });
+          if (!fs.isEquatorial && ba.corTip?.visible) labelQueue.push({ sx: ba.corTip.sx, sy: ba.corTip.sy - 8, text: 'CF', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, weight: '600', priority: 1 } });
+          if (fs.forces.friction.mag > 1e-7 && ba.fricTip?.visible) labelQueue.push({ sx: ba.fricTip.sx, sy: ba.fricTip.sy + 10, text: 'แรงเสียดทาน', opts: { color: isDark ? '#c4b5fd' : '#5b21b6', fontSize: 8.6, weight: '600', priority: 2 } });
+          if (ba.windTip?.visible) labelQueue.push({ sx: ba.windTip.sx, sy: ba.windTip.sy + 10, text: `ลม ${fs.windSpeedMs.toFixed(0)} m/s`, opts: { color: pal.accent, fontSize: 9.0, weight: '600', priority: 1 } });
+        }
+      };
+      if (isDual) {
+        emitBasinLabels(dio2B.basins[0], windData.fsNH, `ซีกเหนือ ${absLat}°N`);
+        emitBasinLabels(dio2B.basins[1], windData.fsSH, `ซีกใต้ ${absLat}°S`);
+      } else {
+        emitBasinLabels(dio2B.basins[0], windData.fs, null);
+      }
+      return;
+    }
+  }
 
   if (isDual) {
     const absLat = Math.max(10, Math.abs(state.latDeg || 20));

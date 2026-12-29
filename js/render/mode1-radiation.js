@@ -16,12 +16,13 @@ import {
   computeInsolationAtLatitude,
   computeAtmosphereTemperatureC,
   computeAtmospherePressureHpa,
+  computeAtmosphereDensityKgM3,
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js??v=38';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js??v=38';
+} from '../core/physics-radiation.js?v=39';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=39';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -31,10 +32,11 @@ import {
   drawTreeDetailed,
   drawLayeredBotanicalForest,
   drawSunDisc
-} from './canvas-labels.js??v=38';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js??v=38';
+} from './canvas-labels.js?v=39';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=39';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
+import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=39';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
@@ -1429,8 +1431,68 @@ function renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     customAlbedo: state.customAlbedo ?? null
   });
 
-  // Full-screen Albedo & Energy Budget canvas!
+  // Integer rounding reconciled so all 4 energy-budget terms visibly sum to 100%
+  const iAtmRef = Math.round(bud.atmReflectPct);
+  const iSurfRef = Math.round(bud.surfaceReflectPct);
+  const iSurfAbs = Math.round(bud.surfaceAbsorbPct);
+  const iAtmAbs = Math.max(0, 100 - iAtmRef - iSurfRef - iSurfAbs);
+  const wideFormula = rect.w >= 560;
   const albedoBox = { x: rect.x + 14, y: rect.y + 12, w: Math.max(220, rect.w - 28), h: Math.max(160, rect.h - 24) };
+
+  // Real-World 3D PBR Albedo Diorama (skipped in Diagram 2D mode; graceful fallback in Node tests)
+  const dio1B = state.viewMode === 'diagram'
+    ? { rendered: false }
+    : renderAlbedoDiorama3D(ctx, albedoBox, bud, state, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+  if (dio1B.rendered) {
+    const a = dio1B.anchors;
+    labelQueue.push({
+      sx: albedoBox.x + albedoBox.w * 0.5,
+      sy: rect.y + 14,
+      text: `อัลบีโดและสมดุลรังสี • ${bud.surface.nameTh} (${(bud.surfaceAlbedo * 100).toFixed(0)}%) • ลากหมุน / ซูมได้`,
+      opts: { tier: 'primary', fontSize: rect.w < 560 ? 9.6 : 10.8, priority: 1 }
+    });
+    if (a.hit?.visible) {
+      labelQueue.push({
+        sx: a.hit.sx + 10,
+        sy: clamp(a.hit.sy + 14, rect.y + 44, rect.y + rect.h - 38),
+        text: `ดูดกลืนผิว ${bud.absorbedWm2} W/m² (${iSurfAbs}%)`,
+        opts: { tier: 'primary', fontSize: 9.4, align: 'left', priority: 1 }
+      });
+    }
+    if (a.reflectedTip?.visible) {
+      labelQueue.push({
+        sx: clamp(a.reflectedTip.sx, rect.x + 48, rect.x + rect.w - 48),
+        sy: clamp(a.reflectedTip.sy - 14, rect.y + 38, rect.y + rect.h - 52),
+        text: `สะท้อนผิว ${iSurfRef}%`,
+        opts: { tier: 'primary', fontSize: 9.4, priority: 1 }
+      });
+    }
+    if ((state.cloudCoverPct ?? 20) > 6 && a.cloudRefTip?.visible) {
+      labelQueue.push({
+        sx: clamp(a.cloudRefTip.sx, rect.x + 58, rect.x + rect.w - 58),
+        sy: clamp(a.cloudRefTip.sy - 10, rect.y + 34, rect.y + rect.h - 68),
+        text: `สะท้อนเมฆ/อากาศ ${iAtmRef}%`,
+        opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
+      });
+    }
+    if (showSec && a.aerosolPos?.visible) {
+      labelQueue.push({
+        sx: clamp(a.aerosolPos.sx, rect.x + 68, rect.x + rect.w - 68),
+        sy: clamp(a.aerosolPos.sy, rect.y + 42, rect.y + rect.h - 58),
+        text: `ละอองลอย ${state.aerosolPct ?? 10}% • ดูดกลืนอากาศ ${iAtmAbs}%`,
+        opts: { tier: 'secondary', fontSize: 9.0, priority: 2 }
+      });
+    }
+    labelQueue.push({
+      sx: wideFormula ? rect.x + rect.w - 14 : rect.x + rect.w * 0.50,
+      sy: rect.y + rect.h - 12,
+      text: `สมดุล 100%: สะท้อนอากาศ ${iAtmRef}% + ดูดกลืนอากาศ ${iAtmAbs}% + สะท้อนผิว ${iSurfRef}% + ดูดกลืนผิว ${iSurfAbs}%`,
+      opts: { color: pal.accent, fontSize: rect.w < 460 ? 7.8 : 8.8, align: wideFormula ? 'right' : 'center', weight: '600', priority: 1 }
+    });
+    return;
+  }
+
+  // Full-screen Albedo & Energy Budget 2D canvas!
   const groundY = albedoBox.y + albedoBox.h * 0.72;
   const groundH = Math.max(30, albedoBox.h * 0.14);
   drawSurfaceMaterial1B(ctx, albedoBox.x + 8, groundY, albedoBox.w - 16, groundH, bud.surface.id, isDark, timeSec);
@@ -1478,31 +1540,6 @@ function renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   const refX = refHitX + Math.cos(altR) * refLen;
   const refY = groundY - Math.sin(altR) * refLen;
   const reachFrac = clamp(1 - (bud.atmReflectPct || 0) / 100, 0.28, 1.0);
-
-  // Integer rounding reconciled so all 4 energy-budget terms visibly sum to 100%
-  const iAtmRef = Math.round(bud.atmReflectPct);
-  const iSurfRef = Math.round(bud.surfaceReflectPct);
-  const iSurfAbs = Math.round(bud.surfaceAbsorbPct);
-  const iAtmAbs = Math.max(0, 100 - iAtmRef - iSurfRef - iSurfAbs);
-
-  drawSunDisc(ctx, inX, inY, 15, isDark);
-  drawArrow2D(ctx, inX + Math.cos(altR) * 12, inY + Math.sin(altR) * 12, inHitX, groundY, `rgba(245, 158, 11, ${(0.42 + 0.58 * reachFrac).toFixed(2)})`, 1.8 + 1.8 * reachFrac, null, 10);
-  drawArrow2D(ctx, refHitX, groundY, refX, refY, isDark ? '#e2e8f0' : '#334155', Math.max(1.5, 1.2 + bud.surfaceAlbedo * 2.8), [5, 3], 9);
-  drawArrow2D(ctx, hitX, groundY + 2, hitX, groundY + Math.min(groundH - 4, 14 + bud.surfaceAbsorbPct * 0.30), '#ef4444', 2.8, null, 8);
-
-  // Symmetric cloud-top reflection arrow proportional to atmReflectPct
-  if (cloudCov > 0.06) {
-    const clRefLen = 28 + clamp(bud.atmReflectPct || 0, 0, 80) * 0.65;
-    const clEx = bankCx + Math.cos(altR) * clRefLen;
-    const clEy = Math.max(albedoBox.y + 30, bankCy - 18 - Math.sin(altR) * clRefLen * 0.58);
-    drawArrow2D(ctx, bankCx - 6, bankCy - 16, clEx, clEy, isDark ? 'rgba(226,232,240,0.82)' : 'rgba(51,65,85,0.82)', 1.5 + cloudCov * 1.6, [4, 3], 7.5);
-    labelQueue.push({
-      sx: clEx + 8,
-      sy: clEy - 2,
-      text: `สะท้อนเมฆ/อากาศ ${iAtmRef}%`,
-      opts: { tier: 'secondary', fontSize: 9.2, align: 'left', priority: 2 }
-    });
-  }
 
   // Animated photon pulses along incoming and reflected rays
   const p1B = (timeSec * 0.42) % 1;
@@ -1558,7 +1595,6 @@ function renderSubView1B(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     });
   }
   // Right-aligned on >= 560px so narrow desktop / 50:50 split never overlaps bottom-left mech/mission cards!
-  const wideFormula = rect.w >= 560;
   labelQueue.push({
     sx: wideFormula ? albedoBox.x + albedoBox.w - 8 : albedoBox.x + albedoBox.w * 0.50,
     sy: groundY + groundH + 14,
@@ -2046,6 +2082,44 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   const atmoLatDeg = clamp(state.atmoLatDeg ?? 45, 0, 90);
   const atmoOpts = { ozonePct, latDeg: atmoLatDeg };
   const tropoH = clamp(16 - (atmoLatDeg / 90) * 8, 8, 16);
+  const pKm = clamp(state.probeAltKm ?? 28, 0, 120);
+  const pTemp = computeAtmosphereTemperatureC(pKm, atmoOpts);
+  const pHpa = computeAtmospherePressureHpa(pKm);
+  const pRho = computeAtmosphereDensityKgM3(pKm, atmoOpts);
+  const pLay = getAtmosphereLayerAt(pKm, atmoOpts);
+
+  // Real-World 3D Vertical Atmosphere Column (skipped in Diagram 2D mode)
+  const dio1CRect = { x: rect.x + 8, y: rect.y + 12, w: Math.max(180, rect.w - 16), h: Math.max(150, rect.h - 24) };
+  const dio1C = state.viewMode === 'diagram'
+    ? { rendered: false }
+    : renderAtmoColumnDiorama3D(ctx, dio1CRect, { probeAltKm: pKm, ozonePct, atmoLatDeg }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+  if (dio1C.rendered) {
+    const a = dio1C.anchors;
+    labelQueue.push({
+      sx: rect.x + rect.w * 0.5,
+      sy: rect.y + 13,
+      text: `โครงสร้างชั้นบรรยากาศแนวดิ่ง 0–120 km (โอโซน ${ozonePct}% • ลากหมุน / ซูมได้)`,
+      opts: { tier: 'primary', fontSize: rect.w < 560 ? 9.4 : 10.6, priority: 1 }
+    });
+    if (a.probe?.visible) {
+      const rightSide = a.probe.sx > rect.x + rect.w * 0.62;
+      labelQueue.push({
+        sx: clamp(a.probe.sx + (rightSide ? -14 : 14), rect.x + 12, rect.x + rect.w - 12),
+        sy: clamp(a.probe.sy - 14, rect.y + 38, rect.y + rect.h - 28),
+        text: `${pKm.toFixed(0)} km • ${pTemp.toFixed(0)}°C • ${pHpa} hPa • ρ ${pRho} kg/m³ (${pLay.nameTh})`,
+        opts: { color: pal.accent, fontSize: 9.4, weight: '600', align: rightSide ? 'right' : 'left', priority: 1, leaderFrom: { sx: a.probe.sx, sy: a.probe.sy } }
+      });
+    }
+    if (showSec) {
+      if (a.tropo?.visible) labelQueue.push({ sx: a.tropo.sx, sy: a.tropo.sy, text: `โทรโพสเฟียร์ (0–${tropoH.toFixed(0)} km)`, opts: { tier: 'secondary', fontSize: 8.6, align: 'right', priority: 2 } });
+      if (a.strato?.visible) labelQueue.push({ sx: a.strato.sx, sy: a.strato.sy, text: 'สตราโตสเฟียร์', opts: { tier: 'secondary', fontSize: 8.6, align: 'right', priority: 2 } });
+      if (a.meso?.visible) labelQueue.push({ sx: a.meso.sx, sy: a.meso.sy, text: 'เมโซสเฟียร์', opts: { tier: 'secondary', fontSize: 8.6, align: 'right', priority: 2 } });
+      if (a.thermo?.visible) labelQueue.push({ sx: a.thermo.sx, sy: a.thermo.sy, text: 'เทอร์โมสเฟียร์', opts: { tier: 'secondary', fontSize: 8.6, align: 'right', priority: 2 } });
+      if (a.ozone?.visible) labelQueue.push({ sx: a.ozone.sx, sy: a.ozone.sy, text: `ชั้นโอโซน ${ozonePct}%`, opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 8.6, align: 'left', priority: 2 } });
+      if (a.homopause?.visible) labelQueue.push({ sx: a.homopause.sx, sy: a.homopause.sy - 8, text: 'โฮโมพอส (~90 km)', opts: { tier: 'primary', fontSize: 8.6, priority: 2 } });
+    }
+    return;
+  }
 
   const padL = rect.w < 460 ? 48 : 66;
   const padR = rect.w < 460 ? 22 : 126;
@@ -2212,10 +2286,6 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   ctx.restore();
 
   // Interactive probe altitude dot + axis crosshairs + live pressure hPa readout
-  const pKm = clamp(state.probeAltKm ?? 28, 0, 120);
-  const pTemp = computeAtmosphereTemperatureC(pKm, atmoOpts);
-  const pHpa = computeAtmospherePressureHpa(pKm);
-  const pLay = getAtmosphereLayerAt(pKm, atmoOpts);
   const dotX = xOfTemp(pTemp);
   const dotY = yOfKm(pKm);
   ctx.save();
@@ -2239,7 +2309,7 @@ function renderSubView1C(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   labelQueue.push({
     sx: dotX + (dotX > px + pw * 0.62 ? -16 : 16),
     sy: probeLblY,
-    text: `${pKm.toFixed(0)} km • ${pTemp.toFixed(0)}°C • ${pHpa} hPa (${pLay.nameTh})`,
+    text: `${pKm.toFixed(0)} km • ${pTemp.toFixed(0)}°C • ${pHpa} hPa • ρ ${pRho} kg/m³ (${pLay.nameTh})`,
     opts: { tier: 'primary', fontSize: 9.6, priority: 1, align: dotX > px + pw * 0.62 ? 'right' : 'left', leaderFrom: { sx: dotX, sy: dotY } }
   });
 }

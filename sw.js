@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v38';
+const CACHE_NAME = 'atmospheric-circulation-v39';
 
 const PRECACHE_URLS = [
   './',
@@ -15,6 +15,9 @@ const PRECACHE_URLS = [
   './js/core/scenarios.js',
   './js/core/missions.js',
   './js/render/canvas-labels.js',
+  './js/render/diorama-mode1-3d.js',
+  './js/render/diorama-mode2-3d.js',
+  './js/render/diorama-mode3-3d.js',
   './js/render/mode1-radiation.js',
   './js/render/mode2-pressure-wind.js',
   './js/render/mode3-circulation3d.js',

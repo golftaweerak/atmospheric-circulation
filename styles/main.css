@@ -343,6 +343,15 @@ a:focus-visible {
   cursor: not-allowed;
 }
 
+.ac-reset-cam-btn {
+  min-width: 30px;
+  padding: 0 7px;
+}
+
+.ac-reset-cam-btn[hidden] {
+  display: none !important;
+}
+
 .ac-chip-btn svg {
   width: 14px;
   height: 14px;
