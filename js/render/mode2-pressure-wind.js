@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=40';
-import { clamp } from '../core/physics-radiation.js?v=40';
+} from '../core/physics-wind.js?v=41';
+import { clamp } from '../core/physics-radiation.js?v=41';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=40';
+} from './canvas-labels.js?v=41';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=40';
+} from './diorama-mode2-3d.js?v=41';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -278,30 +278,107 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     const boxBot = Math.max(groundY + 34, rect.y + rect.h - 10);
     const isDay = info.valleyTimeOfDay === 'day' || info.surfaceFlowDir > 0;
     const isNight = info.valleyTimeOfDay === 'night' || info.surfaceFlowDir < 0;
+    const ridgeLeftX = rect.x + rect.w * 0.17;
+    const ridgeRightX = rect.x + rect.w * 0.83;
+    const valleyMidX = rect.x + rect.w * 0.50;
+    const ridgeY = groundY - 82;
+    const floorY = groundY + 4;
+
     // Twin curved mountain ridges flanking central valley floor (zero triangles!)
-    ctx.fillStyle = isDark ? '#1e3a2f' : '#15803d';
+    const mtnG = ctx.createLinearGradient(0, ridgeY, 0, boxBot);
+    mtnG.addColorStop(0, isDark ? '#334155' : '#64748b');
+    mtnG.addColorStop(0.28, isDark ? '#1e3a2f' : '#15803d');
+    mtnG.addColorStop(1, isDark ? '#0f291e' : '#14532d');
+    ctx.fillStyle = mtnG;
     ctx.beginPath();
     ctx.moveTo(rect.x + 12, boxBot);
-    ctx.lineTo(rect.x + 12, groundY - 68);
-    ctx.bezierCurveTo(rect.x + rect.w * 0.16, groundY - 98, rect.x + rect.w * 0.34, groundY - 8, rect.x + rect.w * 0.50, groundY + 4);
-    ctx.bezierCurveTo(rect.x + rect.w * 0.66, groundY - 8, rect.x + rect.w * 0.84, groundY - 98, rect.x + rect.w - 12, groundY - 68);
+    ctx.lineTo(rect.x + 12, groundY - 62);
+    ctx.bezierCurveTo(rect.x + rect.w * 0.16, groundY - 100, rect.x + rect.w * 0.34, groundY - 8, valleyMidX, floorY);
+    ctx.bezierCurveTo(rect.x + rect.w * 0.66, groundY - 8, rect.x + rect.w * 0.84, groundY - 100, rect.x + rect.w - 12, groundY - 62);
     ctx.lineTo(rect.x + rect.w - 12, boxBot);
     ctx.closePath();
     ctx.fill();
+
+    // Valley floor stream cue
+    ctx.fillStyle = isDark ? 'rgba(56, 189, 248, 0.55)' : 'rgba(14, 165, 233, 0.68)';
+    ctx.beginPath();
+    ctx.ellipse(valleyMidX, floorY + 2, Math.max(20, rect.w * 0.055), 5.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
     if (isDay) {
-      drawVolumetricCloud(ctx, rect.x + rect.w * 0.16, topFlowY, 0.78, { isDark, storm: false });
-      drawVolumetricCloud(ctx, rect.x + rect.w * 0.84, topFlowY, 0.78, { isDark, storm: false });
-      drawArrow2D(ctx, rect.x + rect.w * 0.42, groundY - 8, rect.x + rect.w * 0.22, groundY - 72, '#fb923c', 2.4, null, 8);
-      drawArrow2D(ctx, rect.x + rect.w * 0.58, groundY - 8, rect.x + rect.w * 0.78, groundY - 72, '#fb923c', 2.4, null, 8);
+      drawVolumetricCloud(ctx, ridgeLeftX, topFlowY, 0.82, { isDark, storm: false });
+      drawVolumetricCloud(ctx, ridgeRightX, topFlowY, 0.82, { isDark, storm: false });
+      // Upslope daytime Valley Breeze along both flanks
+      drawArrow2D(ctx, rect.x + rect.w * 0.42, floorY - 8, rect.x + rect.w * 0.22, groundY - 70, '#f97316', 2.8, null, 9);
+      drawArrow2D(ctx, rect.x + rect.w * 0.58, floorY - 8, rect.x + rect.w * 0.78, groundY - 70, '#f97316', 2.8, null, 9);
+      // Warm air rising over both ridges
+      drawArrow2D(ctx, ridgeLeftX, ridgeY - 6, ridgeLeftX, topFlowY + 24, pal.lowL, 2.2, null, 8);
+      drawArrow2D(ctx, ridgeRightX, ridgeY - 6, ridgeRightX, topFlowY + 24, pal.lowL, 2.2, null, 8);
+      // Upper return flowing inward toward valley center & sinking down
+      drawArrow2D(ctx, ridgeLeftX + 26, topFlowY + 14, valleyMidX - 10, topFlowY + 14, isDark ? '#fb923c' : '#c2410c', 1.9, [5, 4], 7.5);
+      drawArrow2D(ctx, ridgeRightX - 26, topFlowY + 14, valleyMidX + 10, topFlowY + 14, isDark ? '#fb923c' : '#c2410c', 1.9, [5, 4], 7.5);
+      drawArrow2D(ctx, valleyMidX, topFlowY + 26, valleyMidX, floorY - 24, pal.highH, 2.3, null, 8);
+
+      labelQueue.push({ sx: ridgeLeftX, sy: ridgeY - 12, text: 'L', opts: { color: pal.lowL, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: ridgeRightX, sy: ridgeY - 12, text: 'L', opts: { color: pal.lowL, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: valleyMidX, sy: floorY - 14, text: 'H', opts: { color: pal.highH, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: valleyMidX, sy: topFlowY - 2, text: 'อากาศชั้นบนไหลกลับเข้ากลางหุบเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
     } else if (isNight) {
-      ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.38)' : 'rgba(241, 245, 249, 0.65)';
+      // Cold-air pool fog settling on valley floor
+      ctx.fillStyle = isDark ? 'rgba(203, 213, 225, 0.34)' : 'rgba(241, 245, 249, 0.72)';
       ctx.beginPath();
-      ctx.ellipse(rect.x + rect.w * 0.50, groundY - 12, rect.w * 0.22, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(valleyMidX, floorY - 10, rect.w * 0.21, 16, 0, 0, Math.PI * 2);
       ctx.fill();
-      drawArrow2D(ctx, rect.x + rect.w * 0.22, groundY - 72, rect.x + rect.w * 0.42, groundY - 10, '#38bdf8', 2.4, null, 8);
-      drawArrow2D(ctx, rect.x + rect.w * 0.78, groundY - 72, rect.x + rect.w * 0.58, groundY - 10, '#38bdf8', 2.4, null, 8);
+      // Downslope nighttime Mountain Breeze (katabatic flow into valley floor)
+      drawArrow2D(ctx, rect.x + rect.w * 0.22, groundY - 70, rect.x + rect.w * 0.42, floorY - 10, '#0284c7', 2.8, null, 9);
+      drawArrow2D(ctx, rect.x + rect.w * 0.78, groundY - 70, rect.x + rect.w * 0.58, floorY - 10, '#0284c7', 2.8, null, 9);
+      // Weak central uplift from converging cold pool
+      drawArrow2D(ctx, valleyMidX, floorY - 26, valleyMidX, topFlowY + 26, pal.lowL, 2.0, [5, 4], 7.5);
+      drawArrow2D(ctx, valleyMidX - 10, topFlowY + 14, ridgeLeftX + 22, topFlowY + 14, isDark ? '#93c5fd' : '#1d4ed8', 1.8, [5, 4], 7.5);
+      drawArrow2D(ctx, valleyMidX + 10, topFlowY + 14, ridgeRightX - 22, topFlowY + 14, isDark ? '#93c5fd' : '#1d4ed8', 1.8, [5, 4], 7.5);
+
+      labelQueue.push({ sx: ridgeLeftX, sy: ridgeY - 12, text: 'H', opts: { color: pal.highH, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: ridgeRightX, sy: ridgeY - 12, text: 'H', opts: { color: pal.highH, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: valleyMidX, sy: floorY - 14, text: 'L', opts: { color: pal.lowL, fontSize: 18, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+      labelQueue.push({ sx: valleyMidX, sy: topFlowY - 2, text: 'แอ่งอากาศเย็นสะสมก้นหุบเขา', opts: { tier: 'secondary', fontSize: 9.0, priority: 2 } });
+    } else {
+      labelQueue.push({ sx: valleyMidX, sy: floorY - 24, text: 'อากาศสมดุล (ลมสงบ)', opts: { tier: 'secondary', fontSize: 9.8, priority: 1 } });
     }
-    labelQueue.push({ sx: rect.x + rect.w * 0.5, sy: rect.y + 14, text: info.titleTh, opts: { tier: 'primary', fontSize: 10.6, priority: 1 } });
+
+    labelQueue.push({
+      sx: valleyMidX,
+      sy: rect.y + 14,
+      text: `${info.titleTh} • ลม ${info.windSpeedMs.toFixed(1)} m/s`,
+      opts: { tier: 'primary', fontSize: 10.6, priority: 1 }
+    });
+    const tempLblOpts = {
+      color: '#f8fafc',
+      haloColor: 'rgba(15, 23, 42, 0.88)',
+      haloWidth: 3.2,
+      fontSize: 9.8,
+      weight: '600',
+      priority: 1
+    };
+    labelQueue.push({
+      sx: ridgeLeftX + 12,
+      sy: Math.min(boxBot - 16, groundY + 26),
+      text: `สันเขา ${info.leftTempC}°C`,
+      opts: tempLblOpts
+    });
+    labelQueue.push({
+      sx: ridgeRightX - 12,
+      sy: Math.min(boxBot - 16, groundY + 26),
+      text: `สันเขา ${info.leftTempC}°C`,
+      opts: tempLblOpts
+    });
+    labelQueue.push({
+      sx: valleyMidX,
+      sy: Math.min(boxBot - 16, groundY + 26),
+      text: `ก้นหุบเขา ${info.rightTempC}°C`,
+      opts: tempLblOpts
+    });
+    ctx.restore();
+    return;
   } else if (info.subMode === 'coast') {
     const shoreX = rect.x + rect.w * 0.50;
     const hr = info.coastHour ?? (info.timeOfDay === 'night' ? 2 : 14);
@@ -1231,17 +1308,54 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
       });
       const emitBasinLabels = (ba, fs, header) => {
         if (!ba) return;
+        const bb = ba.basinBounds || { minX: rect.x + 12, maxX: rect.x + rect.w - 12, minY: rect.y + 30, maxY: rect.y + rect.h - 12 };
+        const clampInBasin = (x, y, padX = 36, padY = 12) => ({
+          sx: clamp(x, Math.min(bb.maxX - 4, bb.minX + padX), Math.max(bb.minX + 4, bb.maxX - padX)),
+          sy: clamp(y, Math.max(rect.y + 40, bb.minY + padY), Math.max(bb.minY + padY, bb.maxY - padY))
+        });
         if (header && ba.topWeather?.visible) {
-          labelQueue.push({ sx: ba.topWeather.sx, sy: Math.max(rect.y + 34, ba.topWeather.sy - 16), text: header, opts: { tier: 'primary', fontSize: 9.2, priority: 1 } });
+          const hp = clampInBasin(ba.topWeather.sx, Math.max(rect.y + 34, ba.topWeather.sy - 14), 40, 10);
+          labelQueue.push({ sx: hp.sx, sy: hp.sy, text: header, opts: { tier: 'primary', fontSize: 9.4, priority: 1 } });
         }
-        if (ba.center?.visible) {
-          labelQueue.push({ sx: ba.center.sx, sy: ba.center.sy, text: fs.pressureCenterType, opts: { color: fs.pressureCenterType === 'L' ? pal.lowL : pal.highH, fontSize: isDual ? 18 : 22, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+        if (!fs.isStraightIsobars && ba.center?.visible) {
+          labelQueue.push({ sx: ba.center.sx, sy: ba.center.sy, text: fs.pressureCenterType, opts: { color: fs.pressureCenterType === 'L' ? pal.lowL : pal.highH, fontSize: isDual ? 19 : 24, weight: '700', family: 'Kanit, sans-serif', priority: 1 } });
+        }
+        if (showIso && Array.isArray(ba.isobarLabels)) {
+          for (const tick of ba.isobarLabels) {
+            if (!tick.visible) continue;
+            const tp = clampInBasin(tick.sx, tick.sy, 26, 10);
+            labelQueue.push({
+              sx: tp.sx,
+              sy: tp.sy,
+              text: tick.text,
+              opts: { color: isDark ? '#cbd5e1' : '#1e293b', fontSize: isDual ? 7.8 : 8.6, weight: '600', priority: 2 }
+            });
+          }
         }
         if (showForces) {
-          if (ba.pgfTip?.visible) labelQueue.push({ sx: ba.pgfTip.sx - 16, sy: ba.pgfTip.sy - 14, text: 'PGF', opts: { color: isDark ? '#fca5a5' : '#b91c1c', fontSize: 9.0, weight: '600', priority: 1 } });
-          if (!fs.isEquatorial && ba.corTip?.visible) labelQueue.push({ sx: ba.corTip.sx + 16, sy: ba.corTip.sy - 10, text: 'CF', opts: { color: isDark ? '#7dd3fc' : '#0369a1', fontSize: 9.0, weight: '600', priority: 1 } });
-          if (fs.forces.friction.mag > 1e-7 && ba.fricTip?.visible) labelQueue.push({ sx: ba.fricTip.sx + (fs.pressureCenterType === 'L' ? 18 : 26), sy: ba.fricTip.sy + (fs.pressureCenterType === 'L' ? 14 : -24), text: 'แรงเสียดทาน', opts: { color: isDark ? '#c4b5fd' : '#5b21b6', fontSize: 8.6, weight: '600', priority: 2 } });
-          if (ba.windTip?.visible) labelQueue.push({ sx: ba.windTip.sx + 18, sy: Math.max(rect.y + 44, ba.windTip.sy - 16), text: `ลม ${fs.windSpeedMs.toFixed(0)} m/s`, opts: { color: pal.accent, fontSize: 9.0, weight: '600', priority: 1 } });
+          const fsSz = isDual ? 9.0 : 10.4;
+          const vecOpts = (color, priority = 1) => ({
+            color, fontSize: fsSz, weight: '700', priority, isVectorLabel: true, ownerBounds: bb
+          });
+          if (ba.pgfTip?.visible) {
+            const p = clampInBasin(ba.pgfTip.sx - 10, ba.pgfTip.sy - 12, 46, 12);
+            labelQueue.push({ sx: p.sx, sy: p.sy, text: isDual ? 'PGF' : 'แรงความกด (PGF)', opts: vecOpts(isDark ? '#fca5a5' : '#b91c1c', 1) });
+          }
+          if (!fs.isEquatorial && ba.corTip?.visible) {
+            const p = clampInBasin(ba.corTip.sx + 4, ba.corTip.sy - 10, 44, 12);
+            labelQueue.push({ sx: p.sx, sy: p.sy, text: isDual ? 'CF' : 'คอริออลิส (CF)', opts: vecOpts(isDark ? '#7dd3fc' : '#0369a1', 1) });
+          }
+          if (fs.forces.friction.mag > 1e-7 && ba.fricTip?.visible) {
+            const p = clampInBasin(ba.fricTip.sx + 8, ba.fricTip.sy + 14, 42, 12);
+            labelQueue.push({ sx: p.sx, sy: p.sy, text: 'แรงเสียดทาน', opts: vecOpts(isDark ? '#fdba74' : '#c2410c', 1) });
+          }
+          if (ba.windTip?.visible) {
+            const wLbl = isDual
+              ? `ลม ${fs.windSpeedMs.toFixed(0)} m/s`
+              : `${fs.altitudeMode === 'surface' ? 'ลมผิวพื้น' : 'ลมบน'} ${fs.windSpeedMs.toFixed(0)} m/s`;
+            const p = clampInBasin(ba.windTip.sx + 8, ba.windTip.sy - 12, 48, 12);
+            labelQueue.push({ sx: p.sx, sy: p.sy, text: wLbl, opts: vecOpts(pal.accent, 1) });
+          }
         }
       };
       if (isDual) {

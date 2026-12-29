@@ -625,8 +625,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=40'));
-  assert.ok(html.includes('./js/app.js?v=40'));
+  assert.ok(html.includes('./styles/main.css?v=41'));
+  assert.ok(html.includes('./js/app.js?v=41'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -710,7 +710,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v40'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v41'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -746,7 +746,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '40') {
+          } else if (m[2] !== '41') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1403,7 +1403,7 @@ test('Phase 1: PBR InstancedMesh forest, 2D layered botanical forest, dual 3D/Di
   }
 });
 
-test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D), air density & Gate 8 PBR guardrails', () => {
+test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D), air density & Gate 8 PBR guardrails', async () => {
   // 1. Air density profile rho(z) is accurate at sea level and decreases monotonically through 120 km
   const rho0 = computeAtmosphereDensityKgM3(0);
   assert.ok(rho0 > 1.18 && rho0 < 1.28, `Expected sea-level air density ~1.23 kg/m^3, got ${rho0}`);
@@ -1433,17 +1433,50 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
 
   // 3. SW precache, HTML reset button, and app.js full 12-subview dual-mode wiring
   const swSrc = readText('sw.js');
-  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v40'"));
+  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v41'"));
   for (const modName of newMods) {
     assert.ok(swSrc.includes(`./js/render/${modName}`), `sw.js must precache ${modName}`);
   }
   const html = readText('index.html');
   assert.ok(html.includes('id="btnResetCamActive"'), 'index.html must include #btnResetCamActive inside #acViewModeBar');
-  assert.ok(html.includes('./styles/main.css?v=40') && html.includes('./js/app.js?v=40'), 'index.html must use clean single ?v=40');
+  assert.ok(html.includes('./styles/main.css?v=41') && html.includes('./js/app.js?v=41'), 'index.html must use clean single ?v=41');
   const appSrc = readText('js/app.js');
   assert.ok(appSrc.includes('disposeMode1Dioramas3D()') && appSrc.includes('disposeMode2Dioramas3D()') && appSrc.includes('disposeMode3Dioramas3D()'), 'app.js must dispose all 3 new diorama engines on pagehide');
   assert.ok(/function hasDualViewMode[\s\S]{0,180}mode1[\s\S]{0,60}mode2[\s\S]{0,60}mode3[\s\S]{0,60}mode4/.test(appSrc), 'hasDualViewMode must cover all 4 modes (12 subviews)');
   assert.ok(appSrc.includes('ORBIT_CAMERAS'), 'app.js must use unified ORBIT_CAMERAS map');
+
+  // 4. Regression check: 2A valley Diagram 2D branch terminates with return; (no fallthrough into 2-city loop!)
+  const m2RenderSrc = readText('js/render/mode2-pressure-wind.js');
+  const valleyIdx = m2RenderSrc.indexOf("if (info.subMode === 'valley') {");
+  const coastIdx = m2RenderSrc.indexOf("} else if (info.subMode === 'coast') {");
+  assert.ok(valleyIdx > 0 && coastIdx > valleyIdx, 'Expected 2A valley branch before coast branch');
+  const valleyBlock = m2RenderSrc.slice(valleyIdx, coastIdx);
+  assert.ok(valleyBlock.includes('return;'), '2A valley Diagram 2D branch must end with return; to prevent fallthrough');
+
+  // 5. v41 2B 3D Vector Parity & Chirality tests (surface 4 forces + upper/geostrophic + NH/SH)
+  const { computeIsobar3DVectors } = await import('../js/render/diorama-mode2-3d.js?v=41');
+  const dot3 = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+  const surf52L = computeWindForces({ pressureCenterType: 'L', latDeg: 52, altitudeMode: 'surface', frictionCoeff: 0.35, isobarCurvaturePct: 33 });
+  const v3L52 = computeIsobar3DVectors(surf52L);
+  assert.ok(v3L52.pgf && v3L52.coriolis && v3L52.friction && v3L52.wind, '52N L surface must show all 4 vectors');
+  assert.ok(v3L52.crossIsobarAngleDeg >= 24 && v3L52.crossIsobarAngleDeg <= 36, `Expected 52N surface cross-isobar angle ~25-35 deg, got ${v3L52.crossIsobarAngleDeg}`);
+  assert.ok(Math.abs(dot3(v3L52.wind.dir, v3L52.coriolis.dir)) < 1e-6, 'CF must be strictly 90 deg to surface wind');
+  assert.ok(dot3(v3L52.wind.dir, v3L52.friction.dir) <= -0.999, 'Friction must oppose surface wind 180 deg');
+  assert.equal(v3L52.particleTangSign, -1, 'NH L 3D streaks must spin CCW (-1)');
+
+  const surf52LSH = computeWindForces({ pressureCenterType: 'L', latDeg: -52, altitudeMode: 'surface', frictionCoeff: 0.35, isobarCurvaturePct: 33 });
+  const v3L52SH = computeIsobar3DVectors(surf52LSH);
+  assert.equal(v3L52SH.particleTangSign, 1, 'SH L 3D streaks must spin CW (+1)');
+  assert.ok(Math.abs(dot3(v3L52SH.wind.dir, v3L52SH.coriolis.dir)) < 1e-6);
+  assert.ok(dot3(v3L52SH.wind.dir, v3L52SH.friction.dir) <= -0.999);
+
+  const upperLow = computeWindForces({ pressureCenterType: 'L', latDeg: 45, altitudeMode: 'upper', isobarCurvaturePct: 33 });
+  const geoMid = computeWindForces({ pressureCenterType: 'L', latDeg: 45, altitudeMode: 'geostrophic' });
+  const upperHigh = computeWindForces({ pressureCenterType: 'H', latDeg: 45, altitudeMode: 'upper', isobarCurvaturePct: 33 });
+  assert.equal(computeIsobar3DVectors(upperLow).friction, null, 'Upper mode must hide friction');
+  assert.ok(computeIsobar3DVectors(upperLow).crossIsobarAngleDeg < 1, 'Upper mode wind must be parallel to isobars');
+  assert.ok(upperLow.windSpeedMs < geoMid.windSpeedMs && geoMid.windSpeedMs < upperHigh.windSpeedMs,
+    `Expected subgeostrophic L (${upperLow.windSpeedMs}) < geostrophic (${geoMid.windSpeedMs}) < supergeostrophic H (${upperHigh.windSpeedMs})`);
 
   // 4. Headless renders of ALL 12 subviews in BOTH 3d and diagram modes (0 NaN, <= allowed roundRects)
   const rect = { x: 0, y: 64, w: 960, h: 520 };

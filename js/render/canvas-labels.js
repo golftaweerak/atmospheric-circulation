@@ -64,7 +64,9 @@ export function recordCanvasOverlayRect(rect) {
     y: Math.round(rect.y),
     w: Math.round(rect.w || 0),
     h: Math.round(rect.h || 0),
-    priority: rect.priority ?? 1
+    priority: rect.priority ?? 1,
+    isVectorLabel: Boolean(rect.isVectorLabel),
+    ownerBounds: rect.ownerBounds || null
   });
 }
 
@@ -91,7 +93,9 @@ export function flushCleanLabels(ctx, queue, bounds, opts = {}) {
       y: item.sy - item.h / 2,
       w: item.w,
       h: item.h,
-      priority: item.opts?.priority ?? 1
+      priority: item.opts?.priority ?? 1,
+      isVectorLabel: Boolean(item.opts?.isVectorLabel),
+      ownerBounds: item.opts?.ownerBounds || null
     });
   }
 }

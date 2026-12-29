@@ -267,7 +267,10 @@ export function computeWindForces({
   const pgfAccel = dpDn / RHO_AIR;       // m/s^2
 
   // Exact Guldberg-Mohn drag & cross-isobar angle solved BEFORE coupled radial balance
-  const kDrag = kf * 8e-5;
+  // Ekman boundary-layer scaling gives ~28° at 52°N (kf=0.35), ~32° at 35°N, ~43° at 15°N
+  const F_REF_45 = 2 * OMEGA_EARTH * Math.sin(45 * DEG2RAD);
+  const ekmanLatScale = Math.sqrt(Math.max(absF, 1.5e-5) / F_REF_45);
+  const kDrag = kf * 1.65e-4 * ekmanLatScale;
   const crossRad = (!isEquatorial && !isUpper) ? Math.atan2(kDrag, absF) : 0;
   const crossIsobarDeg = isEquatorial
     ? 90

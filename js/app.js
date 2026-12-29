@@ -6,25 +6,25 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=40';
-import { getStationClimograph } from './core/climate-data.js?v=40';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=40';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=40';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=40';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=40';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=40';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=40';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=40';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=40';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=40';
-import { renderLiveCharts } from './render/charts.js?v=40';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=41';
+import { getStationClimograph } from './core/climate-data.js?v=41';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=41';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=41';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=41';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=41';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=41';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=41';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=41';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=41';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=41';
+import { renderLiveCharts } from './render/charts.js?v=41';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=40';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=40';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=40';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=41';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=41';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=41';
 import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
 import {
   registerLabMissions,
@@ -210,7 +210,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0,
     citiesYawDeg: -12, citiesPitchDeg: 19, citiesZoom: 1.0,
     monsoonSecYawDeg: -14, monsoonSecPitchDeg: 20, monsoonSecZoom: 1.0,
-    isobarYawDeg: -14, isobarPitchDeg: 34, isobarZoom: 1.0,
+    isobarYawDeg: -18, isobarPitchDeg: 35, isobarZoom: 1.0,
     asiaMonsoonYawDeg: 0, asiaMonsoonPitchDeg: 40, asiaMonsoonZoom: 1.0,
     ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0,
     thcYawDeg: -28, thcPitchDeg: 20, thcZoom: 1.0,
@@ -226,7 +226,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     '2A-3d': { y: 'localYawDeg', p: 'localPitchDeg', z: 'localZoom', minP: 4, maxP: 72, minZ: 0.68, maxZ: 1.85, wrap: false, def: { localYawDeg: -14, localPitchDeg: 19, localZoom: 1.0 } },
     '2A-cities': { y: 'citiesYawDeg', p: 'citiesPitchDeg', z: 'citiesZoom', minP: 4, maxP: 72, minZ: 0.68, maxZ: 1.85, wrap: false, def: { citiesYawDeg: -12, citiesPitchDeg: 19, citiesZoom: 1.0 } },
     '2A-monsoon': { y: 'monsoonSecYawDeg', p: 'monsoonSecPitchDeg', z: 'monsoonSecZoom', minP: 4, maxP: 72, minZ: 0.68, maxZ: 1.85, wrap: false, def: { monsoonSecYawDeg: -14, monsoonSecPitchDeg: 20, monsoonSecZoom: 1.0 } },
-    '2B': { y: 'isobarYawDeg', p: 'isobarPitchDeg', z: 'isobarZoom', minP: 8, maxP: 78, minZ: 0.68, maxZ: 1.85, wrap: false, def: { isobarYawDeg: -14, isobarPitchDeg: 34, isobarZoom: 1.0 } },
+    '2B': { y: 'isobarYawDeg', p: 'isobarPitchDeg', z: 'isobarZoom', minP: 8, maxP: 78, minZ: 0.68, maxZ: 1.85, wrap: false, def: { isobarYawDeg: -18, isobarPitchDeg: 35, isobarZoom: 1.0 } },
     '3A': { y: 'yawDeg', p: 'pitchDeg', z: 'zoom', minP: -65, maxP: 65, minZ: 0.72, maxZ: 1.85, wrap: true, def: { yawDeg: 100, pitchDeg: 14, zoom: 1.0 } },
     '3B': { y: 'asiaMonsoonYawDeg', p: 'asiaMonsoonPitchDeg', z: 'asiaMonsoonZoom', minP: 10, maxP: 78, minZ: 0.68, maxZ: 1.85, wrap: false, def: { asiaMonsoonYawDeg: 0, asiaMonsoonPitchDeg: 40, asiaMonsoonZoom: 1.0 } },
     '4A': { y: 'ocean4AYawDeg', p: 'ocean4APitchDeg', z: 'ocean4AZoom', minP: -65, maxP: 65, minZ: 0.72, maxZ: 1.85, wrap: true, def: { ocean4AYawDeg: 185, ocean4APitchDeg: 12, ocean4AZoom: 1.0 } },
