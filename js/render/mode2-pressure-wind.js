@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=35';
-import { clamp } from '../core/physics-radiation.js?v=35';
+} from '../core/physics-wind.js?v=36';
+import { clamp } from '../core/physics-radiation.js?v=36';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,7 +24,7 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=35';
+} from './canvas-labels.js?v=36';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 
@@ -204,7 +204,7 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     const dioRect = { x: rect.x + 8, y: rect.y + 18, w: Math.max(120, rect.w - 16), h: Math.max(110, rect.h - 32) };
     const dio = state.viewMode === 'diagram'
       ? { rendered: false }
-      : renderLocalWindDiorama3D(ctx, dioRect, info, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
+      : renderLocalWindDiorama3D(ctx, dioRect, { ...info, localHour: info.localHour ?? info.coastHour ?? info.valleyHour }, layoutOpts.camera3d || {}, timeSec, { isDark, dpr: layoutOpts.dpr || 1 });
     if (dio.rendered) {
       const a = dio.anchors;
       labelQueue.push({

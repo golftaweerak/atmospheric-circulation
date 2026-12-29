@@ -6,18 +6,18 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=35';
-import { getStationClimograph } from './core/climate-data.js?v=35';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=35';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=35';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=35';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=35';
-import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=35';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=35';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=35';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=35';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=35';
-import { renderLiveCharts } from './render/charts.js?v=35';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=36';
+import { getStationClimograph } from './core/climate-data.js?v=36';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=36';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=36';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=36';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=36';
+import { drawStaticBackdrop, getDefaultLayerVisibility } from './render/canvas-labels.js?v=36';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=36';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=36';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=36';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=36';
+import { renderLiveCharts } from './render/charts.js?v=36';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
@@ -451,7 +451,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const measuredTop = topBarEl ? Math.ceil(topBarEl.getBoundingClientRect().height) + 18 : 64;
     const topSafe = isEmbed ? Math.max(48, measuredTop) : Math.max(isShort ? 50 : 64, measuredTop);
     const mechVisible = Boolean(mechBar && !mechBar.hidden && window.innerWidth >= 1100);
-    const is3Zone = window.innerWidth < 1024 && window.innerHeight > 540;
+    const is3Zone = window.innerWidth < 1100 && window.innerHeight > 540;
     const qWrapEl = document.getElementById('acQuickWrap');
     const quickH = (!is3Zone && qWrapEl && !qWrapEl.hidden && window.innerWidth < 1100)
       ? Math.ceil(qWrapEl.getBoundingClientRect().height) + 8
@@ -994,7 +994,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const nextOpen = canShow && open;
     if (quickWrap) quickWrap.hidden = !nextOpen;
     if (quickToggleBtn) {
-      const isSheetMode = window.innerWidth < 1024 && window.innerHeight > 540;
+      const isSheetMode = window.innerWidth < 1100 && window.innerHeight > 540;
       const expanded = isSheetMode
         ? Boolean(document.getElementById('controlSidebar')?.classList.contains('is-open'))
         : nextOpen;
@@ -1028,7 +1028,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   };
 
   quickToggleBtn?.addEventListener('click', () => {
-    if (window.innerWidth < 1024 && window.innerHeight > 540) {
+    if (window.innerWidth < 1100 && window.innerHeight > 540) {
       const sb = document.getElementById('controlSidebar');
       if (sb?.classList.contains('is-open')) {
         document.getElementById('ggSidebarCloseBtn')?.click();
@@ -1060,8 +1060,8 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (!sb) return;
     const surface = sb.querySelector('.gg-aurora-surface');
     const bodyEl = sb.querySelector('.gg-sidebar-body');
-    const mobileSheetMql = window.matchMedia?.('(max-width: 1023px) and (min-height: 541px)');
-    const isSheetMode = () => Boolean(mobileSheetMql ? mobileSheetMql.matches : (window.innerWidth < 1024 && window.innerHeight > 540));
+    const mobileSheetMql = window.matchMedia?.('(max-width: 1099px) and (min-height: 541px)');
+    const isSheetMode = () => Boolean(mobileSheetMql ? mobileSheetMql.matches : (window.innerWidth < 1100 && window.innerHeight > 540));
 
     let tracking = false;
     let draggingSheet = false;
@@ -2498,7 +2498,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   }
 
   let lastIsWide = window.innerWidth >= 1100 && window.innerHeight > 540;
-  const splitNarrowMql = window.matchMedia?.('(max-width: 1023px)');
+  const splitNarrowMql = window.matchMedia?.('(max-width: 1099px)');
   const handleLayout = () => {
     const isWide = window.innerWidth >= 1100 && window.innerHeight > 540;
     if (lastIsWide && !isWide) {
@@ -2507,7 +2507,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     lastIsWide = isWide;
     setQuickBarOpen(window.innerWidth < 1100 && window.innerHeight > 540 && !quickUserClosed && state.activeMode !== 'charts');
     if (!quickWrap?.hidden && !quickBar?.contains(document.activeElement)) renderQuickBar();
-    if (state.splitActive && (splitNarrowMql?.matches || window.innerWidth < 1024)) {
+    if (state.splitActive && (splitNarrowMql?.matches || window.innerWidth < 1100)) {
       setSplitActive(false);
     }
     invalidateLayoutCache();

@@ -22,9 +22,9 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=35';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=35';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=35';
+} from '../core/physics-circulation3d.js?v=36';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=36';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=36';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';

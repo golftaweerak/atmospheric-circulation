@@ -70,6 +70,7 @@ export function computeThermalCirculation({
       subMode: 'valley',
       valleyTimeOfDay: isDay ? 'day' : (isNight ? 'night' : 'calm'),
       valleyHour: hr,
+      localHour: hr,
       clockStr,
       titleTh: isCalm
         ? `ช่วงสลับลมหุบเขา–ภูเขา (${clockStr} • อากาศสงบ)`
@@ -122,6 +123,7 @@ export function computeThermalCirculation({
       subMode: 'coast',
       timeOfDay: isDayBreeze ? 'day' : (isNightBreeze ? 'night' : 'calm'),
       coastHour: hr,
+      localHour: hr,
       clockStr,
       sunElevFrac,
       titleTh: isCalm
