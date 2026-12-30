@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v57';
+const CACHE_NAME = 'atmospheric-circulation-v58';
 
 const PRECACHE_URLS = [
   './',
@@ -43,7 +43,22 @@ const PRECACHE_URLS = [
   './share/realworld/flow-streamlines.js',
   './share/realworld/cross-section-lighting.js',
   './share/realworld/ocean-diorama-engine.js',
-  './share/realworld/stability-diorama-engine.js'
+  './share/realworld/stability-diorama-engine.js',
+  './share/math-core.js',
+  './share/fonts/kanit-500-thai.woff2',
+  './share/fonts/kanit-500-latin.woff2',
+  './share/fonts/kanit-600-thai.woff2',
+  './share/fonts/kanit-600-latin.woff2',
+  './share/fonts/kanit-700-thai.woff2',
+  './share/fonts/kanit-700-latin.woff2',
+  './share/fonts/sarabun-400-thai.woff2',
+  './share/fonts/sarabun-400-latin.woff2',
+  './share/fonts/sarabun-500-thai.woff2',
+  './share/fonts/sarabun-500-latin.woff2',
+  './share/fonts/sarabun-600-thai.woff2',
+  './share/fonts/sarabun-600-latin.woff2',
+  './share/fonts/sarabun-700-thai.woff2',
+  './share/fonts/sarabun-700-latin.woff2',
 ];
 
 function isCacheable(res) {

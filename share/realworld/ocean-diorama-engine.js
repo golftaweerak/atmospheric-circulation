@@ -20,7 +20,7 @@ import {
   createInstancedForest, estimateTerrainSlope,
   withSceneEnvironment, onWebGLContextChange,
   DIORAMA_TONE_MAPPING, DIORAMA_TONE_EXPOSURE
-} from './diorama-core.js?v=12';
+} from './diorama-core.js?v=13';
 
 let oceanCtxHookBound = false;
 function ensureOceanContextRecovery() {

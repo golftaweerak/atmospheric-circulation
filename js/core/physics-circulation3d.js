@@ -5,7 +5,7 @@
  * Zero DOM / Canvas imports — Standard Meteorology Textbook Reference.
  */
 
-import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=57';
+import { computeSolarDeclinationDeg, clamp } from './physics-radiation.js?v=58';
 
 export const CELL_DEFINITIONS = [
   { id: 'hadley', nameTh: 'เซลล์แฮดลีย์', minAbsLat: 0, maxAbsLat: 30, windTh: 'ลมค้า (Trade Winds)' },

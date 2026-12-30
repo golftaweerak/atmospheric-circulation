@@ -10,8 +10,8 @@
   <title>การหมุนเวียนอากาศและกระแสน้ำ — Atmospheric Circulation Lab</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="stylesheet" href="./share/aurora-shell.css?v=12">
-  <link rel="stylesheet" href="./styles/main.css?v=57">
+  <link rel="stylesheet" href="./share/aurora-shell.css?v=13">
+  <link rel="stylesheet" href="./styles/main.css?v=58">
   <script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('gg-embed-mode');}catch(e){}</script>
 </head>
 
@@ -81,7 +81,7 @@
           <path d="M3 3v18h18"></path>
           <path d="m7 15 4-4 4 3 5-7"></path>
         </svg>
-        <span class="label-full gg-tab-label-desktop">กราฟวิเคราะห์ข้อมูลสด</span>
+        <span class="label-full gg-tab-label-desktop">กราฟวิเคราะห์ข้อมูล</span>
         <span class="label-short gg-tab-label-mobile">กราฟ</span>
       </button>
     </nav>
@@ -137,12 +137,13 @@
           </svg>
         </button>
       </div>
-      <div class="gg-sidebar-body">
-        <div class="ac-sb-tabs" role="tablist" aria-label="แท็บย่อยแผงควบคุม">
+      <div class="ac-sb-tabs" role="tablist" aria-label="แท็บย่อยแผงควบคุม">
           <button type="button" class="ac-sb-tab is-active" data-sb-tab="params" role="tab" aria-selected="true">ตัวแปร</button>
           <button type="button" class="ac-sb-tab" data-sb-tab="discover" role="tab" aria-selected="false">ภารกิจ</button>
           <button type="button" class="ac-sb-tab" data-sb-tab="layers" role="tab" aria-selected="false">แสดงผล</button>
         </div>
+      <div class="gg-sidebar-body">
+        
 
         <!-- Tab: Params (strictly contextual per active sub-view + Progressive Disclosure) -->
         <div class="ac-sb-pane" data-sb-pane="params">
@@ -470,7 +471,7 @@
                 <div class="ac-field">
                   <div class="ac-field-head"><span>มุมกล้อง</span></div>
                   <div class="ac-seg">
-                    <button type="button" class="ac-seg-btn is-active" data-ekman-cam="iso">มุมเฉียง 3D</button>
+                    <button type="button" class="ac-seg-btn is-active" data-ekman-cam="iso">มุมเฉียง</button>
                     <button type="button" class="ac-seg-btn" data-ekman-cam="top">มองบน 45°–90°</button>
                     <button type="button" class="ac-seg-btn" data-ekman-cam="side">ตัดขวางข้าง</button>
                   </div>
@@ -502,7 +503,7 @@
               <div class="ac-field">
                 <div class="ac-field-head"><span>มุมกล้อง</span></div>
                 <div class="ac-seg">
-                  <button type="button" class="ac-seg-btn is-active" data-enso-cam="iso">มุมเฉียง 3D</button>
+                  <button type="button" class="ac-seg-btn is-active" data-enso-cam="iso">มุมเฉียง</button>
                   <button type="button" class="ac-seg-btn" data-enso-cam="top">มองบน SST</button>
                   <button type="button" class="ac-seg-btn" data-enso-cam="side">ตัดขวางเทอร์โมไคลน์</button>
                 </div>
@@ -694,7 +695,7 @@
         <div class="ac-mech-body" id="acMechBody" aria-live="polite">กำลังคำนวณสรุปกลไกตามตัวแปรปัจจุบัน...</div>
       </div>
 
-      <div class="ac-mission-hud" id="acMissionHud" hidden role="region" aria-label="เช็กลิสต์ภารกิจสด">
+      <div class="ac-mission-hud" id="acMissionHud" hidden role="region" aria-label="เช็กลิสต์ภารกิจ">
         <div class="ac-mech-head">
           <div class="ac-mission-hud-title-wrap">
             <strong id="acMissionHudTitle">ภารกิจ</strong>
@@ -750,7 +751,7 @@
 
     <section id="panelCharts" class="ac-tab-panel ac-charts-panel" role="tabpanel" hidden>
       <div class="ac-charts-header">
-        <h2>กราฟวิเคราะห์ข้อมูลสด (เส้นประ = ค่าอ้างอิงพื้นฐาน)</h2>
+        <h2>กราฟวิเคราะห์ข้อมูล (เส้นประ = ค่าอ้างอิงพื้นฐาน)</h2>
         <p>อัปเดตทันทีตามตัวแปรที่ปรับในแผงควบคุมทั้ง 4 โหมด</p>
         <button type="button" id="acChartsSheetBtn" class="ac-charts-sheet-btn">ปรับตัวแปร &amp; เลือกสถานีกราฟ</button>
       </div>
@@ -873,8 +874,8 @@
   <div id="acTermPopover" class="ac-term-popover" role="tooltip" hidden></div>
 
   <script type="module">
-    import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=12';
-    import { initAtmosphericApp } from './js/app.js?v=57';
+    import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=13';
+    import { initAtmosphericApp } from './js/app.js?v=58';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

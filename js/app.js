@@ -6,31 +6,31 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=57';
-import { getStationClimograph } from './core/climate-data.js?v=57';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=57';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=57';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=57';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=57';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=57';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=57';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=57';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=57';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=57';
-import { renderLiveCharts } from './render/charts.js?v=57';
-import { loadGeoData } from '../share/realworld/cartography-engine.js?v=12';
-import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=12';
-import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=12';
-import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=12';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=57';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=57';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=57';
-import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=12';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=58';
+import { getStationClimograph } from './core/climate-data.js?v=58';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=58';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=58';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=58';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=58';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=58';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=58';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=58';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=58';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=58';
+import { renderLiveCharts } from './render/charts.js?v=58';
+import { loadGeoData } from '../share/realworld/cartography-engine.js?v=13';
+import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=13';
+import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=13';
+import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=13';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=58';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=58';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=58';
+import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=13';
 import {
   renderOfflineStaticMath,
   renderOfflineMixedHtml,
   renderOfflineTexToHtml
-} from '../share/math-core.js?v=12';
+} from '../share/math-core.js?v=13';
 import {
   registerLabMissions,
   recordMissionComplete,
@@ -39,7 +39,7 @@ import {
   isMissionAssisted,
   recordSimInteract,
   bindSimInteractListeners
-} from '../share/sim-gamification.js?v=12';
+} from '../share/sim-gamification.js?v=13';
 
 import {
   parseSimBridgeParams,
@@ -47,7 +47,7 @@ import {
   stripEmbedParam,
   copyTextToClipboard,
   initBridgeMessenger
-} from '../share/sim-bridge.js?v=12';
+} from '../share/sim-bridge.js?v=13';
 
 const LAB_KEY = 'atmospheric-circulation';
 const AC_BRIDGE_SCHEMA = {
@@ -368,6 +368,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
 
   onWebGLContextChange((ev) => {
     if (ev === 'lost') {
+      disposeMode1Dioramas3D();
+      disposeMode2Dioramas3D();
+      disposeMode3Dioramas3D();
       webglFallbackActive = true;
       state.viewMode = 'diagram';
       state.mode4AProjection = 'map2d';
@@ -377,6 +380,9 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       syncCanvasCursor();
       drawCurrent();
     } else if (ev === 'restored') {
+      disposeMode1Dioramas3D();
+      disposeMode2Dioramas3D();
+      disposeMode3Dioramas3D();
       webglFallbackActive = false;
       syncViewModeUI();
       drawCurrent();

@@ -12,10 +12,10 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=57';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=57';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=57';
-import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=57';
+} from './physics-radiation.js?v=58';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=58';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=58';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=58';
 
 export const GLOSSARY_TERMS = {
   ONI: {
@@ -328,8 +328,8 @@ export function computeDynamicMechanismSummary(state = {}) {
   }
 
   return {
-    titleTh: 'กราฟวิเคราะห์ข้อมูลสด',
-    bodyTh: 'เส้นประสีเทาแสดงค่าอ้างอิงพื้นฐาน เทียบกับเส้นสีทึบซึ่งอัปเดตสดตามตัวแปรที่ปรับในทุกโหมด'
+    titleTh: 'กราฟวิเคราะห์ข้อมูล',
+    bodyTh: 'เส้นประสีเทาแสดงค่าอ้างอิงพื้นฐาน เทียบกับเส้นสีทึบซึ่งอัปเดตตามตัวแปรที่ปรับในทุกโหมด'
   };
 }
 

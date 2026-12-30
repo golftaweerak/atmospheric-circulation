@@ -4,10 +4,10 @@
  * Natural Thai (Standard Textbook Reference) — Zero Emoji.
  */
 
-import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=57';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=57';
-import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=57';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=57';
+import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=58';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=58';
+import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=58';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=58';
 
 export function canUnlockMissionSolve({ attempts = 0, hintViewed = false } = {}) {
   return Boolean(Number(attempts) >= 1 || hintViewed);
