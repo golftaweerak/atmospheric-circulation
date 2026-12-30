@@ -6,31 +6,31 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=53';
-import { getStationClimograph } from './core/climate-data.js?v=53';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=53';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=53';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=53';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=53';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=53';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=53';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=53';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=53';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=53';
-import { renderLiveCharts } from './render/charts.js?v=53';
-import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
-import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
-import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
-import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=53';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=53';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=53';
-import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=10';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=54';
+import { getStationClimograph } from './core/climate-data.js?v=54';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=54';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=54';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=54';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=54';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=54';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=54';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=54';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=54';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=54';
+import { renderLiveCharts } from './render/charts.js?v=54';
+import { loadGeoData } from '../share/realworld/cartography-engine.js?v=11';
+import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=11';
+import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=11';
+import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=11';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=54';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=54';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=54';
+import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=11';
 import {
   renderOfflineStaticMath,
   renderOfflineMixedHtml,
   renderOfflineTexToHtml
-} from '../share/math-core.js?v=10';
+} from '../share/math-core.js?v=11';
 import {
   registerLabMissions,
   recordMissionComplete,
@@ -39,7 +39,7 @@ import {
   isMissionAssisted,
   recordSimInteract,
   bindSimInteractListeners
-} from '../share/sim-gamification.js?v=10';
+} from '../share/sim-gamification.js?v=11';
 
 const LAB_KEY = 'atmospheric-circulation';
 

@@ -10,7 +10,7 @@ import {
   labelCollisionGuard,
   drawCleanLabel as drawBaseCleanLabel,
   flushCleanLabels as flushBaseCleanLabels
-} from '../../share/canvas-labels.js?v=10';
+} from '../../share/canvas-labels.js?v=11';
 
 export { measureCleanLabel, labelCollisionGuard };
 

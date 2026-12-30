@@ -12,13 +12,13 @@
  */
 
 import * as THREE from '../vendor/three.module.min.js';
-import { getGeoData, bakePhysicalEarthTextures } from './cartography-engine.js?v=10';
+import { getGeoData, bakePhysicalEarthTextures } from './cartography-engine.js?v=11';
 import {
   getSharedWebGLRenderer as getCoreWebGLRenderer,
   setSharedRendererSize as setCoreRendererSize,
   resolveEffectiveRenderDpr,
   onWebGLContextChange
-} from './diorama-core.js?v=10';
+} from './diorama-core.js?v=11';
 
 const DEG2RAD = Math.PI / 180;
 

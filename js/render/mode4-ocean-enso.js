@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=53';
-import { clamp } from '../core/physics-radiation.js?v=53';
+} from '../core/physics-ocean-enso.js?v=54';
+import { clamp } from '../core/physics-radiation.js?v=54';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,12 +26,12 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=53';
-import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
-import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
-import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
-import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../../share/realworld/cross-section-lighting.js?v=10';
-import { renderEkmanDiorama3D, renderEnsoDiorama3D } from '../../share/realworld/ocean-diorama-engine.js?v=10';
+} from './canvas-labels.js?v=54';
+import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=11';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=11';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=11';
+import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../../share/realworld/cross-section-lighting.js?v=11';
+import { renderEkmanDiorama3D, renderEnsoDiorama3D } from '../../share/realworld/ocean-diorama-engine.js?v=11';
 
 const oceanFlowField = new StreamlineField2D(1500, 5);
 const OCEAN_SPHERE_COUNT = 220;

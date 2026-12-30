@@ -21,7 +21,7 @@ import {
   applyTimeOfDayAtmosphere, drawTimeOfDaySky2D,
   createInstancedForest, estimateTerrainSlope,
   withSceneEnvironment, onWebGLContextChange
-} from './diorama-core.js?v=10';
+} from './diorama-core.js?v=11';
 
 let stabilityCtxHookBound = false;
 function ensureStabilityContextRecovery() {

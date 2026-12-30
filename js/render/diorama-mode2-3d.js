@@ -36,7 +36,7 @@ import {
   applyTimeOfDayAtmosphere,
   createInstancedForest,
   estimateTerrainSlope
-} from '../../share/realworld/diorama-core.js?v=10';
+} from '../../share/realworld/diorama-core.js?v=11';
 
 export const SLIM_VECTOR_SPEC = Object.freeze({
   shaftRadius: 0.013,
