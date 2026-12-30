@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'atmospheric-circulation-';
-const CACHE_NAME = 'atmospheric-circulation-v47';
+const CACHE_NAME = 'atmospheric-circulation-v48';
 
 const PRECACHE_URLS = [
   './',

@@ -6,25 +6,25 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=47';
-import { getStationClimograph } from './core/climate-data.js?v=47';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=47';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=47';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=47';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=47';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=47';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=47';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=47';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=47';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=47';
-import { renderLiveCharts } from './render/charts.js?v=47';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=48';
+import { getStationClimograph } from './core/climate-data.js?v=48';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=48';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=48';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=48';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=48';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=48';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=48';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=48';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=48';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=48';
+import { renderLiveCharts } from './render/charts.js?v=48';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=47';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=47';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=47';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=48';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=48';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=48';
 import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
 import {
   renderOfflineStaticMath,
@@ -501,9 +501,13 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     const quickH = (!is3Zone && qWrapEl && !qWrapEl.hidden && window.innerWidth < 1100)
       ? Math.ceil(qWrapEl.getBoundingClientRect().height) + 8
       : 0;
-    const bottomSafe = isShort
+    const missionSafe = (missionHud && !missionHud.hidden && window.innerWidth >= 1100)
+      ? Math.min(Math.round(height * 0.42), Math.ceil(missionHud.getBoundingClientRect().height) + 20)
+      : 0;
+    const baseBottomSafe = isShort
       ? 60 + quickH
       : (is3Zone ? 14 : (window.innerWidth < 1100 ? (isEmbed ? 72 : 132) + quickH : (mechVisible ? (state.splitActive ? 148 : 134) : 108)));
+    const bottomSafe = Math.max(baseBottomSafe, missionSafe);
     cachedMetrics = {
       width,
       height,
