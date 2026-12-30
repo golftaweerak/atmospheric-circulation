@@ -6,26 +6,26 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=50';
-import { getStationClimograph } from './core/climate-data.js?v=50';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=50';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=50';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=50';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=50';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=50';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=50';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=50';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=50';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=50';
-import { renderLiveCharts } from './render/charts.js?v=50';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=51';
+import { getStationClimograph } from './core/climate-data.js?v=51';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=51';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=51';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=51';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=51';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=51';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=51';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=51';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=51';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=51';
+import { renderLiveCharts } from './render/charts.js?v=51';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=10';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=10';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=10';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=10';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=50';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=50';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=50';
-import { onWebGLContextChange, isWebGLContextLost } from '../share/realworld/diorama-core.js?v=10';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=51';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=51';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=51';
+import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=10';
 import {
   renderOfflineStaticMath,
   renderOfflineMixedHtml,
@@ -346,8 +346,10 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     } else if (ev === 'restored') {
       webglFallbackActive = false;
       syncViewModeUI();
+      drawCurrent();
     }
   });
+  registerDprSettleCallback(() => drawCurrent());
   let isDragging3D = false;
   let userClosedMech = false;
   let activeMissionId = null;

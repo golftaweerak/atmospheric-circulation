@@ -1,5 +1,5 @@
 /**
- * Aurora Real-World Engine v3 — Orbitable 3D Local Winds, Adiabatic Parcel, Stability & Inversion Basin Dioramas
+ * Aurora Real-World Engine v3.6 — Orbitable 3D Local Winds, Adiabatic Parcel, Stability & Inversion Basin Dioramas
  * ZERO PRIMITIVE TOYS Standard:
  *   - Multi-octave fbm2D / ridgeFbm2D heightmap terrain with closed geological cutaway skirts
  *   - Soft radial-FBM volumetric THREE.Sprite cloud/fog/smog billboards (zero opaque sphere clouds!)
@@ -19,8 +19,18 @@ import {
   getSharedWebGLRenderer, setSharedRendererSize,
   createCloudShadowPatch, updateCloudShadowPatch,
   applyTimeOfDayAtmosphere, drawTimeOfDaySky2D,
-  createInstancedForest, estimateTerrainSlope
+  createInstancedForest, estimateTerrainSlope,
+  withSceneEnvironment, onWebGLContextChange
 } from './diorama-core.js?v=10';
+
+let stabilityCtxHookBound = false;
+function ensureStabilityContextRecovery() {
+  if (stabilityCtxHookBound) return;
+  stabilityCtxHookBound = true;
+  onWebGLContextChange((ev) => {
+    if (ev === 'lost' || ev === 'restored') disposeStabilityDioramaEngine();
+  });
+}
 
 // Shared night-dimming helper for unlit SpriteMaterial clouds, fog, smoke & smog
 const _spriteColTmp = new THREE.Color();
@@ -764,7 +774,10 @@ export function renderOrographicDiorama3D(ctx, rect, oro = {}, cameraOpts = {}, 
   s.flowGeo.attributes.position.needsUpdate = true;
   s.flowGeo.attributes.color.needsUpdate = true;
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark, preset: 'diorama', dayFactor: atmo?.dayFactor ?? 1.0 });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, rect.w, rect.h);
 
   const tmp = new THREE.Vector3();
@@ -894,7 +907,10 @@ export function renderLocalWindDiorama3D(ctx, rect, info, cameraOpts = {}, timeS
       waterY: -0.25
     });
 
-    renderer.render(s.scene, s.camera);
+    ensureStabilityContextRecovery();
+    withSceneEnvironment(s.scene, renderer, () => {
+      renderer.render(s.scene, s.camera);
+    }, { isDark, preset: 'diorama', dayFactor: atmo?.dayFactor ?? 1.0 });
     ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
     const project3D = (x, y, z) => projectWorldPt(x, y, z, s.camera, rect, tmp);
@@ -1005,7 +1021,10 @@ export function renderLocalWindDiorama3D(ctx, rect, info, cameraOpts = {}, timeS
     waterY: s.seaY
   });
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark, preset: 'diorama', dayFactor: atmo?.dayFactor ?? 1.0 });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const project3D = (x, y, z) => projectWorldPt(x, y, z, s.camera, rect, tmp);
@@ -1164,7 +1183,10 @@ export function renderAdiabaticParcelDiorama3D(ctx, rect, ad, cameraOpts = {}, t
   const cGrowth = clamp(((ad.parcelAltKm ?? 0) - (ad.lclKm ?? 1.2) + 0.25) / 2.2, 0.35, 1.15);
   s.cloudBank.group.scale.set(cGrowth, clamp(cGrowth, 0.4, 1.25), 1.0);
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark: opts?.isDark !== false, preset: 'diorama' });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();
@@ -1348,7 +1370,10 @@ export function renderStabilityParcelDiorama3D(ctx, rect, stab, cameraOpts = {},
     updateFlowRibbon(s.updraftRib, [[0, -0.58, 0.55], [0, lerp(-0.58, altToY(targetAlt) - 0.18, 0.5), 0.55], [0, altToY(targetAlt) - 0.12, 0.55]], pCol, 0.14, 22);
   }
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark: opts?.isDark !== false, preset: 'diorama' });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();
@@ -1553,7 +1578,10 @@ export function renderInversionBasinDiorama3D(ctx, rect, inv, cameraOpts = {}, t
     s.ventB.visible = false;
   }
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark: opts?.isDark !== false, preset: 'diorama', dayFactor: atmo?.dayFactor ?? 1.0 });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();
@@ -1870,7 +1898,10 @@ export function renderThunderstormDiorama3D(ctx, rect, storm, _lightning, camera
   s.boltMat.opacity = isMature ? pulse : 0;
   s.strikeGlow.material.opacity = isMature ? 0.52 + (pulse - 0.72) : 0;
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark: opts?.isDark !== false, preset: 'diorama' });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();
@@ -2105,7 +2136,10 @@ export function renderTornadoDiorama3D(ctx, rect, tornado, cameraOpts = {}, time
     s.debGeo.attributes.position.needsUpdate = true;
   }
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark: opts?.isDark !== false, preset: 'diorama' });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();
@@ -2718,7 +2752,10 @@ export function renderCloudAtlasDiorama3D(ctx, rect, cloudState = {}, cameraOpts
     });
   }
 
-  renderer.render(s.scene, s.camera);
+  ensureStabilityContextRecovery();
+  withSceneEnvironment(s.scene, renderer, () => {
+    renderer.render(s.scene, s.camera);
+  }, { isDark, preset: 'diorama', dayFactor: atmo?.dayFactor ?? 1.0 });
   ctx.drawImage(renderer.domElement, rect.x, rect.y, w, h);
 
   const tmp = new THREE.Vector3();

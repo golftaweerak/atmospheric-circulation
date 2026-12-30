@@ -1,10 +1,11 @@
 /**
- * Aurora Real-World Engine v3 — Offline Three.js WebGL2 Planetary Globe Engine
+ * Aurora Real-World Engine v3.6 — Offline Three.js WebGL2 Planetary Globe Engine
  * Features:
- * - Single reusable offscreen WebGLRenderer (preserveDrawingBuffer: true, DPR <= 2)
+ * - Single reusable offscreen WebGLRenderer (preserveDrawingBuffer: true, dynamic drag DPR <= 1.35 -> settle <= 2)
  * - Natural Earth baked Equirectangular physical relief + landMask + nightLights
- * - Custom GLSL Day/Night Terminator, Twilight Scatter, Ocean Specular Glint & Belt Overlay
- * - GLSL Rayleigh/Fresnel Atmospheric Rim Glow + Swirling Cloud Deck
+ * - Custom GLSL Day/Night Terminator, Warm Amber Twilight Scatter, Ocean Specular Glint & Belt Overlay
+ * - Physical Rayleigh/Fresnel Atmospheric Rim Glow (Light-Mode NormalBlending / Dark-Mode AdditiveBlending)
+ * - Automatic webglcontextlost / webglcontextrestored recovery
  * - Optional 3D Spin Axis, Latitude Circles, Hadley/Ferrel/Polar Arches & Rossby Jet Streams
  * - Exact 3D->2D screen projection (projectLatLon) for frameless drawCleanLabel Thai text
  * - Strict On-Demand rendering (ZERO internal rAF) + Graceful Node/no-WebGL fallback
@@ -14,7 +15,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import { getGeoData, bakePhysicalEarthTextures } from './cartography-engine.js?v=10';
 import {
   getSharedWebGLRenderer as getCoreWebGLRenderer,
-  setSharedRendererSize as setCoreRendererSize
+  setSharedRendererSize as setCoreRendererSize,
+  resolveEffectiveRenderDpr,
+  onWebGLContextChange
 } from './diorama-core.js?v=10';
 
 const DEG2RAD = Math.PI / 180;
@@ -85,12 +88,16 @@ const EARTH_FRAG = /* glsl */ `
     vec3 nightCity = texture2D(uNightLights, vUv).rgb;
 
     float ndl = dot(N, L);
+    float ndv = max(dot(N, V), 0.0);
+    float fres = pow(1.0 - ndv, 3.0);
     float dayFactor = smoothstep(-0.18, 0.24, ndl);
     float diff = max(ndl, 0.0);
 
-    // Warm golden-rose twilight band along Day/Night terminator
-    float twilight = exp(-pow(ndl * 5.2, 2.0)) * 0.24;
-    vec3 twilightCol = vec3(0.95, 0.48, 0.22) * twilight;
+    // Warm golden-amber twilight band along Day/Night terminator (N · L ≈ 0)
+    float twilightCore = exp(-pow((ndl + 0.025) * 6.2, 2.0));
+    float twilightWide = exp(-pow(ndl * 3.6, 2.0));
+    float twilight = (twilightCore * 0.22 + twilightWide * 0.10) * (0.78 + 0.45 * fres);
+    vec3 twilightCol = mix(vec3(0.96, 0.42, 0.14), vec3(1.0, 0.64, 0.28), smoothstep(-0.08, 0.10, ndl)) * twilight * mix(0.84, 1.0, uIsDark);
 
     // Ocean-only specular sun glint
     vec3 H = normalize(L + V);
@@ -159,10 +166,10 @@ const EARTH_FRAG = /* glsl */ `
       color = mix(color, mix(color, beltCol, 0.72), wgt * uBeltAlpha);
     }
 
-    // Subtle Rayleigh limb scatter across front hemisphere
-    float ndv = max(dot(N, V), 0.0);
-    float fres = pow(1.0 - ndv, 2.8);
-    color += vec3(0.24, 0.62, 1.0) * fres * (0.28 + 0.42 * dayFactor);
+    // Rayleigh blue Fresnel limb scatter + warm twilight terminator limb transition
+    vec3 rayleighRim = mix(vec3(0.16, 0.46, 0.96), vec3(0.36, 0.78, 1.0), dayFactor);
+    vec3 limbTint = mix(rayleighRim, vec3(0.98, 0.54, 0.22), twilightCore * 0.55);
+    color += limbTint * fres * (0.28 + 0.44 * dayFactor) * mix(0.75, 1.0, uIsDark);
 
     gl_FragColor = vec4(color, 1.0);
   }
@@ -293,8 +300,10 @@ const ATMO_VERT = /* glsl */ `
 const ATMO_FRAG = /* glsl */ `
   uniform vec3 uSunDir;
   uniform float uIntensity;
+  uniform float uIsDark;
   uniform vec3 uColorDay;
   uniform vec3 uColorNight;
+  uniform vec3 uColorTwilight;
   varying vec3 vNormalWorld;
   varying vec3 vPosWorld;
   void main() {
@@ -302,15 +311,19 @@ const ATMO_FRAG = /* glsl */ `
     vec3 V = normalize(cameraPosition - vPosWorld);
     float ndv = max(dot(N, V), 0.0);
     float rim = pow(1.0 - ndv, 3.0);
-    float sunAmt = smoothstep(-0.45, 0.45, dot(N, normalize(uSunDir)));
-    vec3 col = mix(uColorNight, uColorDay, sunAmt);
-    float alpha = rim * uIntensity * (0.42 + 0.58 * sunAmt);
-    gl_FragColor = vec4(col * alpha, alpha);
+    float ndl = dot(N, normalize(uSunDir));
+    float sunAmt = smoothstep(-0.42, 0.45, ndl);
+    float twilightBand = exp(-pow((ndl + 0.02) * 5.0, 2.0));
+    vec3 baseCol = mix(uColorNight, uColorDay, sunAmt);
+    vec3 col = mix(baseCol, uColorTwilight, twilightBand * 0.58);
+    float alpha = clamp(rim * uIntensity * (0.36 + 0.64 * sunAmt + twilightBand * 0.22), 0.0, 0.90);
+    gl_FragColor = vec4(mix(col, col * alpha, uIsDark), alpha);
   }
 `;
 
 // Singleton WebGL engine state
 let engine = null;
+let globeCtxHookBound = false;
 
 export function getSharedWebGLRenderer() {
   return getCoreWebGLRenderer();
@@ -321,8 +334,8 @@ export function setSharedRendererSize(w, h, dpr) {
   if (!renderer) return null;
   const tw = Math.max(64, Math.round(w));
   const th = Math.max(64, Math.round(h));
-  const tdpr = Math.max(1, Math.min(2, dpr || 1));
-  setCoreRendererSize(tw, th, tdpr);
+  const tdpr = resolveEffectiveRenderDpr(dpr);
+  setCoreRendererSize(tw, th, tdpr, { ignoreInteractionDpr: true });
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, tw, th);
   renderer.setClearColor(0x000000, 0);
@@ -343,6 +356,15 @@ function createLatRing(latDeg, r, color, opacity = 0.55, segments = 96) {
 function initEngine() {
   if (engine) return engine;
   if (typeof document === 'undefined') return null;
+
+  if (!globeCtxHookBound) {
+    globeCtxHookBound = true;
+    onWebGLContextChange((ev) => {
+      if (ev === 'lost' || ev === 'restored') {
+        disposeGlobeEngine({ keepRenderer: true });
+      }
+    });
+  }
 
   const renderer = getCoreWebGLRenderer();
   if (!renderer) return null;
@@ -434,8 +456,10 @@ function initEngine() {
     uniforms: {
       uSunDir: { value: new THREE.Vector3(1, 0, 0.25).normalize() },
       uIntensity: { value: 1.15 },
+      uIsDark: { value: 1.0 },
       uColorDay: { value: new THREE.Color('#38bdf8') },
-      uColorNight: { value: new THREE.Color('#1d4ed8') }
+      uColorNight: { value: new THREE.Color('#1d4ed8') },
+      uColorTwilight: { value: new THREE.Color('#fb923c') }
     }
   });
   const atmoMesh = new THREE.Mesh(atmoGeo, atmoMat);
@@ -452,8 +476,10 @@ function initEngine() {
     uniforms: {
       uSunDir: { value: new THREE.Vector3(0.4, 0.6, 0.7).normalize() },
       uIntensity: { value: 0.52 },
+      uIsDark: { value: 1.0 },
       uColorDay: { value: new THREE.Color('#34d399') },
-      uColorNight: { value: new THREE.Color('#0ea5e9') }
+      uColorNight: { value: new THREE.Color('#0ea5e9') },
+      uColorTwilight: { value: new THREE.Color('#38bdf8') }
     }
   });
   const shellMesh = new THREE.Mesh(shellGeo, shellMat);
@@ -1158,7 +1184,21 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
   eng.cloudMat.uniforms.uOpacity.value = params.cloudOpacity ?? 0.48;
   eng.cloudMat.uniforms.uConvectiveMode.value = params.convectiveClouds ? 1.0 : 0.0;
 
-  eng.atmoMat.uniforms.uIntensity.value = isDark ? 1.18 : 0.72;
+  const nextAtmoBlend = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+  if (eng.atmoMat.blending !== nextAtmoBlend) {
+    eng.atmoMat.blending = nextAtmoBlend;
+    eng.atmoMat.needsUpdate = true;
+  }
+  eng.atmoMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
+  eng.atmoMat.uniforms.uIntensity.value = isDark ? 1.18 : 0.78;
+  eng.atmoMat.uniforms.uColorDay.value.set(isDark ? '#38bdf8' : '#0284c7');
+  eng.atmoMat.uniforms.uColorNight.value.set(isDark ? '#1d4ed8' : '#1e3a8a');
+  eng.atmoMat.uniforms.uColorTwilight.value.set(isDark ? '#fb923c' : '#ea580c');
+  if (eng.shellMat.blending !== nextAtmoBlend) {
+    eng.shellMat.blending = nextAtmoBlend;
+    eng.shellMat.needsUpdate = true;
+  }
+  eng.shellMat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
   eng.shellMesh.visible = Boolean(params.showAtmShell);
   eng.ringsGroup.visible = params.showLatRings !== false;
   eng.axisMesh.visible = Boolean(params.showSpinAxis);
@@ -1276,7 +1316,7 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
   return { rendered: true, cx, cy, radiusPx, projectLatLon, projectSystemPoint };
 }
 
-export function disposeGlobeEngine() {
+export function disposeGlobeEngine({ keepRenderer = false } = {}) {
   if (!engine) return;
   const eng = engine;
   engine = null;
@@ -1318,6 +1358,6 @@ export function disposeGlobeEngine() {
     eng.fallbackTex?.dispose?.();
     eng.fallbackMask?.dispose?.();
     eng.fallbackLights?.dispose?.();
-    eng.renderer?.dispose?.();
+    if (!keepRenderer) eng.renderer?.dispose?.();
   } catch { /* ignore disposal errors */ }
 }

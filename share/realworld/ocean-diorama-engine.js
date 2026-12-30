@@ -1,5 +1,5 @@
 /**
- * Aurora Real-World Engine v3 — NASA SVS / NOAA Quality 3D Ocean Cutaway Dioramas (Three.js WebGL2)
+ * Aurora Real-World Engine v3.6 — NASA SVS / NOAA Quality 3D Ocean Cutaway Dioramas (Three.js WebGL2)
  * ZERO PRIMITIVE TOYS Edition:
  *   - Multi-octave FBM & Ridged heightmap terrain with closed cutaway skirts (NO ConeGeometry peaks, NO lollipop trees)
  *   - Soft radial-FBM procedural sprite billboard anvil Cb cloud + translucent rain veil curtain + 160 rain streaks
@@ -18,8 +18,18 @@ import {
   getSharedWebGLRenderer, setSharedRendererSize,
   createCloudShadowPatch, updateCloudShadowPatch,
   createInstancedForest, estimateTerrainSlope,
+  withSceneEnvironment, onWebGLContextChange,
   DIORAMA_TONE_MAPPING, DIORAMA_TONE_EXPOSURE
 } from './diorama-core.js?v=10';
+
+let oceanCtxHookBound = false;
+function ensureOceanContextRecovery() {
+  if (oceanCtxHookBound) return;
+  oceanCtxHookBound = true;
+  onWebGLContextChange((ev) => {
+    if (ev === 'lost' || ev === 'restored') disposeOceanDioramaEngine();
+  });
+}
 
 // Deterministic inset coastal tree layouts (margin >= 0.35 from all cutaway edges)
 const EKMAN_COAST_TREES = Array.from({ length: 18 }, (_, i) => {
@@ -739,9 +749,12 @@ export function renderEkmanDiorama3D(ctx, rect, ekman, cameraOpts = {}, timeSec 
   }
 
   try {
-    renderer.toneMapping = DIORAMA_TONE_MAPPING;
-    renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
-    renderer.render(s.scene, s.camera);
+    ensureOceanContextRecovery();
+    withSceneEnvironment(s.scene, renderer, () => {
+      renderer.toneMapping = DIORAMA_TONE_MAPPING;
+      renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
+      renderer.render(s.scene, s.camera);
+    }, { isDark, preset: 'diorama', intensity: isDark ? 0.28 : 0.36 });
   } finally {
     renderer.toneMapping = DIORAMA_TONE_MAPPING;
     renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
@@ -1287,9 +1300,12 @@ export function renderEnsoDiorama3D(ctx, rect, enso, walker, cameraOpts = {}, ti
   }
 
   try {
-    renderer.toneMapping = DIORAMA_TONE_MAPPING;
-    renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
-    renderer.render(s.scene, s.camera);
+    ensureOceanContextRecovery();
+    withSceneEnvironment(s.scene, renderer, () => {
+      renderer.toneMapping = DIORAMA_TONE_MAPPING;
+      renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
+      renderer.render(s.scene, s.camera);
+    }, { isDark, preset: 'diorama', intensity: isDark ? 0.28 : 0.36 });
   } finally {
     renderer.toneMapping = DIORAMA_TONE_MAPPING;
     renderer.toneMappingExposure = DIORAMA_TONE_EXPOSURE;
