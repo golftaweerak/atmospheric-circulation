@@ -356,15 +356,18 @@ function initEngine() {
   camera.lookAt(0, 0, 0);
 
   // Transform hierarchy:
-  //   tiltGroup (axial tilt Z, e.g., June North Pole toward +X Sun)
-  //     -> pitchGroup (camera elevation pitch X)
-  //       -> earthSpinGroup (longitude yaw Y)
+  //   orbitGroup (camera orbit pitch X in 'system' mode so Earth + Sun beams stay rigid)
+  //     -> tiltGroup (axial tilt Z, e.g., June North Pole toward +X Sun)
+  //       -> pitchGroup (camera elevation pitch X in 'legacy' mode)
+  //         -> earthSpinGroup (longitude yaw Y)
   const rootGroup = new THREE.Group();
+  const orbitGroup = new THREE.Group();
   const tiltGroup = new THREE.Group();
   const pitchGroup = new THREE.Group();
   const earthSpinGroup = new THREE.Group();
   scene.add(rootGroup);
-  rootGroup.add(tiltGroup);
+  rootGroup.add(orbitGroup);
+  orbitGroup.add(tiltGroup);
   tiltGroup.add(pitchGroup);
   pitchGroup.add(earthSpinGroup);
 
@@ -571,13 +574,14 @@ function buildSolarFootprintGeo(yCenter, radius = 0.095, segs = 28, rSurf = 1.02
   const obBeamMesh = new THREE.Mesh(buildSolarBeamTubeGeo(0.68, 0.088), beamMat);
   const obFootMesh = new THREE.Mesh(buildSolarFootprintGeo(0.68, 0.088), footMat);
   solarBeamGroup.add(eqBeamMesh, eqFootMesh, obBeamMesh, obFootMesh);
-  rootGroup.add(solarBeamGroup);
+  orbitGroup.add(solarBeamGroup);
 
   engine = {
     renderer,
     scene,
     camera,
     rootGroup,
+    orbitGroup,
     tiltGroup,
     pitchGroup,
     earthSpinGroup,
@@ -595,6 +599,8 @@ function buildSolarFootprintGeo(yCenter, radius = 0.095, segs = 28, rSurf = 1.02
     jetsGroup,
     oceanGyresGroup,
     solarBeamGroup,
+    solarBeamMat: beamMat,
+    solarFootMat: footMat,
     gyreCurves: [],
     gyreParticles: null,
     gyreGlowTex: null,
@@ -965,19 +971,85 @@ function rebuildJets(eng, latHadley, latPolar, rotating, phase, isDark) {
   }
 }
 
-function makeAnalyticalProjector(cx, cy, radiusPx, yawDeg, pitchDeg, signedTiltDeg = 0) {
+/**
+ * Pure math helper computing world-space Sun vector, North Pole axis, and effective
+ * solar declination angle under 'system' (rigid Earth+Sun orbit) vs 'legacy' mode.
+ */
+export function computeGlobeLightGeometry({
+  signedTiltDeg = 0,
+  pitchDeg = 0,
+  sunDir = [1, 0, 0],
+  orbitMode = 'legacy'
+} = {}) {
+  const sunVec = new THREE.Vector3(sunDir[0] ?? 1, sunDir[1] ?? 0, sunDir[2] ?? 0);
+  if (sunVec.lengthSq() < 1e-12) sunVec.set(1, 0, 0);
+  sunVec.normalize();
+
+  const tiltQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -signedTiltDeg * DEG2RAD, 'XYZ'));
+  const pitchQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitchDeg * DEG2RAD, 0, 0, 'XYZ'));
+
+  let worldSun;
+  let worldNorthPole;
+  if (orbitMode === 'system') {
+    worldSun = sunVec.clone().applyQuaternion(pitchQ).normalize();
+    worldNorthPole = new THREE.Vector3(0, 1, 0).applyQuaternion(tiltQ).applyQuaternion(pitchQ).normalize();
+  } else {
+    worldSun = sunVec.clone();
+    worldNorthPole = new THREE.Vector3(0, 1, 0).applyQuaternion(pitchQ).applyQuaternion(tiltQ).normalize();
+  }
+
+  return {
+    worldSun: [worldSun.x, worldSun.y, worldSun.z],
+    worldNorthPole: [worldNorthPole.x, worldNorthPole.y, worldNorthPole.z],
+    effectiveDeclinationDeg: Math.asin(clamp(worldNorthPole.dot(worldSun), -1, 1)) * (180 / Math.PI)
+  };
+}
+
+function makeAnalyticalProjector(cx, cy, radiusPx, yawDeg, pitchDeg, signedTiltDeg = 0, orbitMode = 'legacy') {
   const pitch = pitchDeg * DEG2RAD;
   const tilt = signedTiltDeg * DEG2RAD;
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
   const ct = Math.cos(tilt);
   const st = Math.sin(tilt);
-  return (latDeg, lonDeg, rMult = 1.0) => {
+  const projectSystemPoint = (x, y, z = 0) => {
+    if (orbitMode === 'system') {
+      const y1 = y * cp - z * sp;
+      const z1 = y * sp + z * cp;
+      return {
+        sx: cx + x * radiusPx,
+        sy: cy - y1 * radiusPx,
+        z: z1,
+        visible: z1 >= -0.02
+      };
+    }
+    return {
+      sx: cx + x * radiusPx,
+      sy: cy - y * radiusPx,
+      z,
+      visible: z >= -0.02
+    };
+  };
+  const projectLatLon = (latDeg, lonDeg, rMult = 1.0) => {
     const lat = latDeg * DEG2RAD;
     const lon = (lonDeg - yawDeg) * DEG2RAD;
     const x0 = Math.cos(lat) * Math.sin(lon);
     const y0 = Math.sin(lat);
     const z0 = Math.cos(lat) * Math.cos(lon);
-    const y1 = y0 * Math.cos(pitch) - z0 * Math.sin(pitch);
-    const z1 = y0 * Math.sin(pitch) + z0 * Math.cos(pitch);
+    if (orbitMode === 'system') {
+      const xt = x0 * ct + y0 * st;
+      const yt = -x0 * st + y0 * ct;
+      const y1 = yt * cp - z0 * sp;
+      const z1 = yt * sp + z0 * cp;
+      return {
+        sx: cx + xt * radiusPx * rMult,
+        sy: cy - y1 * radiusPx * rMult,
+        z: z1,
+        visible: z1 >= -0.02
+      };
+    }
+    const y1 = y0 * cp - z0 * sp;
+    const z1 = y0 * sp + z0 * cp;
     const xt = x0 * ct + y1 * st;
     const yt = -x0 * st + y1 * ct;
     return {
@@ -987,11 +1059,12 @@ function makeAnalyticalProjector(cx, cy, radiusPx, yawDeg, pitchDeg, signedTiltD
       visible: z1 >= -0.02
     };
   };
+  return { projectLatLon, projectSystemPoint };
 }
 
 /**
  * Renders the Real-World Three.js WebGL2 globe synchronously on demand into ctx inside rect.
- * Returns { rendered, cx, cy, radiusPx, projectLatLon }.
+ * Returns { rendered, cx, cy, radiusPx, projectLatLon, projectSystemPoint }.
  */
 export function renderRealWorldGlobe(ctx, rect, params = {}) {
   const cx = params.cx ?? (rect.x + rect.w * 0.5);
@@ -1000,15 +1073,18 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
   const yawDeg = params.yawDeg ?? 100;
   const pitchDeg = clamp(params.pitchDeg ?? 14, -72, 72);
   const signedTiltDeg = params.signedTiltDeg ?? 0;
+  const orbitMode = params.orbitMode === 'system' ? 'system' : 'legacy';
   const isDark = params.isDark !== false;
   const dpr = Math.max(1, Math.min(2, params.dpr || 1));
 
+  const analytical = makeAnalyticalProjector(cx, cy, radiusPx, yawDeg, pitchDeg, signedTiltDeg, orbitMode);
   const fallback = {
     rendered: false,
     cx,
     cy,
     radiusPx,
-    projectLatLon: makeAnalyticalProjector(cx, cy, radiusPx, yawDeg, pitchDeg, signedTiltDeg)
+    projectLatLon: analytical.projectLatLon,
+    projectSystemPoint: analytical.projectSystemPoint
   };
 
   if (!getGeoData().ready) return fallback;
@@ -1041,15 +1117,24 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
   eng.camera.updateMatrixWorld(true);
 
   // Apply geographic rotations (zero-mirror verified: lon=yawDeg faces +Z camera!)
-  // Apply axial tilt around Z for 1A so North Pole tilts right (+X Sun) when signedTiltDeg > 0
-  eng.tiltGroup.rotation.set(0, 0, -signedTiltDeg * DEG2RAD);
-  eng.pitchGroup.rotation.set(pitchDeg * DEG2RAD, 0, 0);
-  eng.earthSpinGroup.rotation.set(0, (-yawDeg - 90) * DEG2RAD, 0);
+  // In 'system' mode (1A), orbitGroup rotates Earth + Sun beams together around X so solar declination stays invariant.
+  if (orbitMode === 'system') {
+    eng.orbitGroup.rotation.set(pitchDeg * DEG2RAD, 0, 0);
+    eng.tiltGroup.rotation.set(0, 0, -signedTiltDeg * DEG2RAD);
+    eng.pitchGroup.rotation.set(0, 0, 0);
+    eng.earthSpinGroup.rotation.set(0, (-yawDeg - 90) * DEG2RAD, 0);
+  } else {
+    eng.orbitGroup.rotation.set(0, 0, 0);
+    eng.tiltGroup.rotation.set(0, 0, -signedTiltDeg * DEG2RAD);
+    eng.pitchGroup.rotation.set(pitchDeg * DEG2RAD, 0, 0);
+    eng.earthSpinGroup.rotation.set(0, (-yawDeg - 90) * DEG2RAD, 0);
+  }
   eng.rootGroup.updateMatrixWorld(true);
 
-  // Sun direction vector
-  const sDir = params.sunDir || [1, 0, 0.22];
-  eng.earthMat.uniforms.uSunDir.value.set(sDir[0], sDir[1], sDir[2]).normalize();
+  // Sun direction vector (rotated with orbitGroup in 'system' mode!)
+  const sDir = params.sunDir || (orbitMode === 'system' ? [1, 0, 0] : [1, 0, 0.22]);
+  const lightGeom = computeGlobeLightGeometry({ signedTiltDeg, pitchDeg, sunDir: sDir, orbitMode });
+  eng.earthMat.uniforms.uSunDir.value.set(lightGeom.worldSun[0], lightGeom.worldSun[1], lightGeom.worldSun[2]).normalize();
   eng.cloudMat.uniforms.uSunDir.value.copy(eng.earthMat.uniforms.uSunDir.value);
   eng.atmoMat.uniforms.uSunDir.value.copy(eng.earthMat.uniforms.uSunDir.value);
 
@@ -1077,6 +1162,9 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
   eng.shellMesh.visible = Boolean(params.showAtmShell);
   eng.ringsGroup.visible = params.showLatRings !== false;
   eng.axisMesh.visible = Boolean(params.showSpinAxis);
+  if (eng.axisMesh.material?.color) {
+    eng.axisMesh.material.color.setHex(params.axisColor ?? 0x6ee7b7);
+  }
 
   // Highlighted latitude ring (probeLat in 1A, ITCZ in 3A) above cloudMesh (1.016)
   if (Number.isFinite(params.markerLatDeg)) {
@@ -1137,6 +1225,13 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
 
   // Optional 3D Solar Beams (Mode 1A tilted globe)
   eng.solarBeamGroup.visible = Boolean(params.showSolarBeams);
+  if (eng.solarBeamMat && eng.solarFootMat) {
+    eng.solarBeamMat.blending = isDark ? THREE.AdditiveBlending : THREE.NormalBlending;
+    eng.solarBeamMat.color.setHex(isDark ? 0xfbbf24 : 0xd97706);
+    eng.solarBeamMat.opacity = isDark ? 0.24 : 0.28;
+    eng.solarFootMat.color.setHex(isDark ? 0xfde047 : 0xf59e0b);
+    eng.solarFootMat.opacity = isDark ? 0.72 : 0.78;
+  }
 
   // Synchronous on-demand WebGL render (ZERO internal rAF!)
   eng.renderer.render(eng.scene, eng.camera);
@@ -1146,7 +1241,7 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
     eng.renderer.toneMappingExposure = prevExposure;
   }
 
-  // Exact 3D->2D screen-space projector synced with active camera & transform matrix
+  // Exact 3D->2D screen-space projectors synced with active camera & transform matrix
   const tmpV = new THREE.Vector3();
   const centerWorld = new THREE.Vector3(0, 0, 0);
   const projectLatLon = (latDeg, lonDeg, rMult = 1.0) => {
@@ -1163,8 +1258,22 @@ export function renderRealWorldGlobe(ctx, rect, params = {}) {
       visible: zWorld >= -0.02 * rMult
     };
   };
+  const projectSystemPoint = (x, y, z = 0) => {
+    tmpV.set(x, y, z);
+    tmpV.applyMatrix4(eng.orbitGroup.matrixWorld);
+    const zWorld = tmpV.z;
+    tmpV.project(eng.camera);
+    const sx = rect.x + (tmpV.x * 0.5 + 0.5) * w;
+    const sy = rect.y + (-tmpV.y * 0.5 + 0.5) * h;
+    return {
+      sx,
+      sy,
+      z: zWorld - centerWorld.z,
+      visible: zWorld >= -0.02
+    };
+  };
 
-  return { rendered: true, cx, cy, radiusPx, projectLatLon };
+  return { rendered: true, cx, cy, radiusPx, projectLatLon, projectSystemPoint };
 }
 
 export function disposeGlobeEngine() {

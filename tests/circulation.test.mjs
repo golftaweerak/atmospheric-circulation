@@ -60,7 +60,7 @@ import * as topojson from '../share/vendor/topojson-client.min.js';
 import * as d3Geo from '../share/vendor/d3-geo.min.js';
 import { geoBounds } from '../share/vendor/d3-geo.min.js';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../share/realworld/flow-streamlines.js';
-import { renderRealWorldGlobe, disposeGlobeEngine } from '../share/realworld/globe-engine.js';
+import { renderRealWorldGlobe, computeGlobeLightGeometry, disposeGlobeEngine } from '../share/realworld/globe-engine.js';
 import { createGeoProjection } from '../share/realworld/cartography-engine.js';
 import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../share/realworld/cross-section-lighting.js';
 import { renderEkmanDiorama3D, renderEnsoDiorama3D, disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js';
@@ -625,8 +625,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=10/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=10/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=49'));
-  assert.ok(html.includes('./js/app.js?v=49'));
+  assert.ok(html.includes('./styles/main.css?v=50'));
+  assert.ok(html.includes('./js/app.js?v=50'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -710,7 +710,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v49'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v50'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -746,7 +746,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '10') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '49') {
+          } else if (m[2] !== '50') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1433,13 +1433,13 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
 
   // 3. SW precache, HTML reset button, and app.js full 12-subview dual-mode wiring
   const swSrc = readText('sw.js');
-  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v49'"));
+  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v50'"));
   for (const modName of newMods) {
     assert.ok(swSrc.includes(`./js/render/${modName}`), `sw.js must precache ${modName}`);
   }
   const html = readText('index.html');
   assert.ok(html.includes('id="btnResetCamActive"'), 'index.html must include #btnResetCamActive inside #acViewModeBar');
-  assert.ok(html.includes('./styles/main.css?v=49') && html.includes('./js/app.js?v=49'), 'index.html must use clean single ?v=49');
+  assert.ok(html.includes('./styles/main.css?v=50') && html.includes('./js/app.js?v=50'), 'index.html must use clean single ?v=50');
   const appSrc = readText('js/app.js');
   assert.ok(appSrc.includes('disposeMode1Dioramas3D()') && appSrc.includes('disposeMode2Dioramas3D()') && appSrc.includes('disposeMode3Dioramas3D()'), 'app.js must dispose all 3 new diorama engines on pagehide');
   assert.ok(/function hasDualViewMode[\s\S]{0,180}mode1[\s\S]{0,60}mode2[\s\S]{0,60}mode3[\s\S]{0,60}mode4/.test(appSrc), 'hasDualViewMode must cover all 4 modes (12 subviews)');
@@ -1454,8 +1454,8 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
   assert.ok(valleyBlock.includes('return;'), '2A valley Diagram 2D branch must end with return; to prevent fallthrough');
 
   // 5. v43 2B 3D Vector Parity, Razor-Sleek Arrow Proportions, Zero Pipe Arrows & Isobar Gradient Lock
-  const { computeIsobar3DVectors, evalIsobar3DPressureHpa, SLIM_VECTOR_SPEC } = await import('../js/render/diorama-mode2-3d.js?v=49');
-  const { SLIM_VECTOR_SPEC_1B } = await import('../js/render/diorama-mode1-3d.js?v=49');
+  const { computeIsobar3DVectors, evalIsobar3DPressureHpa, SLIM_VECTOR_SPEC } = await import('../js/render/diorama-mode2-3d.js?v=50');
+  const { SLIM_VECTOR_SPEC_1B } = await import('../js/render/diorama-mode1-3d.js?v=50');
   assert.ok(SLIM_VECTOR_SPEC.shaftRadius <= 0.020 && (SLIM_VECTOR_SPEC.headLength / SLIM_VECTOR_SPEC.headRadius) >= 3.0);
   assert.ok(SLIM_VECTOR_SPEC_1B.shaftRadius <= 0.020 && (SLIM_VECTOR_SPEC_1B.headLength / SLIM_VECTOR_SPEC_1B.headRadius) >= 3.0);
   for (const modName of ['diorama-mode1-3d.js', 'diorama-mode2-3d.js', 'diorama-mode3-3d.js']) {
@@ -1528,6 +1528,59 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
       const maxRects = st.mode1SubView === '1A' ? 2 : 0;
       assert.ok(mc.log.roundRects <= maxRects, `roundRect leak (${mc.log.roundRects} > ${maxRects}) in ${fn} ${vm} ${JSON.stringify(st.mode1SubView || st.mode2SubView || st.mode3SubView || st.mode4SubView)}`);
       assert.equal(mc.log.nanCoords, 0, `NaN leak in ${fn} ${vm}`);
+    }
+  }
+});
+
+test('Mode 1A system orbit: solar declination invariance & exact 3D projector sync across pitch -65..+65°', () => {
+  const tilts = [-23.5, 0, 23.5];
+  const pitches = [-65, -55, -30, 0, 30, 55, 65];
+  for (const tilt of tilts) {
+    for (const pitch of pitches) {
+      const g = computeGlobeLightGeometry({
+        signedTiltDeg: tilt,
+        pitchDeg: pitch,
+        sunDir: [1, 0, 0],
+        orbitMode: 'system'
+      });
+      assert.ok(
+        Math.abs(g.effectiveDeclinationDeg - tilt) < 1e-9,
+        `Effective declination drifted at tilt=${tilt}, pitch=${pitch}: got ${g.effectiveDeclinationDeg}`
+      );
+      const fb = renderRealWorldGlobe(makeMockCtx(), { x: 0, y: 0, w: 640, h: 480 }, {
+        cx: 256,
+        cy: 240,
+        radiusPx: 140,
+        yawDeg: 100,
+        pitchDeg: pitch,
+        signedTiltDeg: tilt,
+        orbitMode: 'system',
+        sunDir: [1, 0, 0]
+      });
+      const subPt = fb.projectLatLon(tilt, 190, 1.0);
+      const sysPt = fb.projectSystemPoint(1, 0, 0);
+      assert.ok(
+        Math.abs(subPt.sx - sysPt.sx) < 1e-6 && Math.abs(subPt.sy - sysPt.sy) < 1e-6,
+        `Subsolar projection mismatch at tilt=${tilt}, pitch=${pitch}: ${JSON.stringify(subPt)} vs ${JSON.stringify(sysPt)}`
+      );
+    }
+  }
+
+  // Headless renders of 1A across extreme pitch angles emit 0 NaN and exactly 2 roundRect calls
+  const rect = { x: 0, y: 64, w: 960, h: 520 };
+  for (const vm of ['3d', 'diagram']) {
+    for (const pitch of [-65, -35, 0, 35, 65]) {
+      const mc = makeMockCtx();
+      renderMode1Radiation(mc, rect, {
+        mode1SubView: '1A',
+        viewMode: vm,
+        monthIndex: 5,
+        axialTiltDeg: 23.5,
+        probeLatDeg: 15,
+        layers: { showSecondaryLabels: true }
+      }, 0.5, { isDark: true, earth1APitchDeg: pitch, earth1AYawDeg: 100, earth1AZoom: 1.0 });
+      assert.equal(mc.log.roundRects, 2, `1A ${vm} pitch=${pitch} must emit 2 roundRect calls`);
+      assert.equal(mc.log.nanCoords, 0, `1A ${vm} pitch=${pitch} must emit 0 NaN coords`);
     }
   }
 });

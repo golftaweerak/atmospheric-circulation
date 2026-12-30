@@ -21,8 +21,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=49';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=49';
+} from '../core/physics-radiation.js?v=50';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=50';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -33,11 +33,11 @@ import {
   drawTreeDetailed,
   drawLayeredBotanicalForest,
   drawSunDisc
-} from './canvas-labels.js?v=49';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=49';
+} from './canvas-labels.js?v=50';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=50';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
-import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=49';
+import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=50';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
@@ -829,7 +829,7 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
 
   const isDiagram2D = state.viewMode === 'diagram';
   const zoom1A = isDiagram2D ? 1.0 : clamp(layoutOpts.earth1AZoom ?? 1.0, 0.75, 1.65);
-  const pitch1A = isDiagram2D ? 0 : clamp(layoutOpts.earth1APitchDeg ?? 0, -55, 55);
+  const pitch1A = isDiagram2D ? 0 : clamp(layoutOpts.earth1APitchDeg ?? 0, -65, 65);
   const globeR = (isExpanded
     ? clamp(Math.min(eRect.w * 0.25, eRect.h * (eRect.h < 185 ? 0.29 : 0.34)), 38, 136)
     : clamp(Math.min(eRect.w * 0.25, eRect.h * 0.34), 52, 146)) * zoom1A;
@@ -869,73 +869,12 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
   ctx.arc(cx, cy, globeR * 1.16, 0, Math.PI * 2);
   ctx.fill();
 
-  // Two equal-width solar beam ribbons comparing narrow perpendicular vs wide oblique footprint
   const rayStartX = Math.min(eRect.x + eRect.w - 14, cx + globeR * 2.15);
   const halfBeam = globeR * 0.085;
-  const drawBeamRibbon = (yMid, fill) => {
-    const yTop = yMid - halfBeam;
-    const yBot = yMid + halfBeam;
-    const dxTop = Math.sqrt(Math.max(0, globeR * globeR - Math.pow(yTop - cy, 2)));
-    const dxBot = Math.sqrt(Math.max(0, globeR * globeR - Math.pow(yBot - cy, 2)));
-    ctx.save();
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.moveTo(rayStartX, yTop);
-    ctx.lineTo(cx + dxTop, yTop);
-    const aTop = Math.atan2(yTop - cy, dxTop);
-    const aBot = Math.atan2(yBot - cy, dxBot);
-    ctx.arc(cx, cy, globeR, aTop, aBot, false);
-    ctx.lineTo(rayStartX, yBot);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = '#fbbf24';
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, globeR, aTop, aBot, false);
-    ctx.stroke();
-    ctx.restore();
-    return { hitTop: { x: cx + dxTop, y: yTop }, hitBot: { x: cx + dxBot, y: yBot } };
-  };
-
-  drawBeamRibbon(cy, isDark ? 'rgba(251, 191, 36, 0.25)' : 'rgba(245, 158, 11, 0.21)');
   const highY = cy - globeR * 0.72;
-  const highHit = drawBeamRibbon(highY, isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(245, 158, 11, 0.14)');
-
-  const rayFracs = [-0.72, -0.36, 0, 0.36, 0.72];
   const photonPhase = (timeSec * 0.36) % 1;
-  for (let ri = 0; ri < rayFracs.length; ri += 1) {
-    const rf = rayFracs[ri];
-    const ry = cy + rf * globeR;
-    const hitDx = Math.sqrt(Math.max(0, 1 - rf * rf)) * globeR;
-    const endX = cx + hitDx + 4;
-    drawArrow2D(ctx, rayStartX, ry, endX, ry, isDark ? 'rgba(251, 191, 36, 0.68)' : 'rgba(217, 119, 6, 0.74)', rf === 0 ? 2.2 : 1.35, null, 6.5);
-    // Traveling solar photon pulse along each incoming ray
-    const span = rayStartX - endX;
-    if (span > 18) {
-      const f = (photonPhase + ri * 0.19) % 1;
-      const px = rayStartX - f * span;
-      ctx.save();
-      ctx.fillStyle = isDark ? 'rgba(254, 240, 138, 0.90)' : 'rgba(217, 119, 6, 0.85)';
-      ctx.beginPath();
-      ctx.arc(px, ry, rf === 0 ? 3.2 : 2.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-  }
-  labelQueue.push({
-    sx: Math.min(eRect.x + eRect.w - 46, (highHit.hitTop.x + rayStartX) * 0.56),
-    sy: highY - halfBeam - 14,
-    text: 'ลำแสงกว้างเท่ากัน (เฉียง = พื้นที่กว้าง)',
-    opts: { tier: 'secondary', fontSize: 9.5, priority: 2 }
-  });
-  labelQueue.push({
-    sx: Math.min(eRect.x + eRect.w - 46, (cx + globeR + rayStartX) * 0.52),
-    sy: cy - halfBeam - 12,
-    text: 'ตั้งฉาก = เข้มมาก',
-    opts: { tier: 'primary', fontSize: 9.5, priority: 1 }
-  });
 
-  // === Aurora Real-World Engine v3: WebGL2 Natural Earth Globe with GLSL Terminator & Rayleigh Atmosphere ===
+  // === Aurora Real-World Engine v3: WebGL2 Natural Earth Globe ('system' orbit keeps Earth + Sun rigid) ===
   const probeLatPre = clamp(state.probeLatDeg ?? 15, -90, 90);
   const rw1A = isDiagram2D ? { rendered: false } : renderRealWorldGlobe(ctx, eRect, {
     cx,
@@ -945,14 +884,16 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     pitchDeg: pitch1A,
     signedTiltDeg: decDeg,
     axialTiltDeg: tiltDeg,
-    sunDir: [1, 0, 0.14],
+    orbitMode: 'system',
+    sunDir: [1, 0, 0],
     ambient: isDark ? 0.24 : 0.36,
     beltMode: state.zoneOverlay === 'koppen' ? 2 : 1,
     beltAlpha: 0.56,
     showClouds: true,
     cloudOpacity: 0.30,
     showLatRings: true,
-    showSpinAxis: false,
+    showSpinAxis: true,
+    axisColor: isDark ? 0xe2e8f0 : 0x334155,
     showSolarBeams: true,
     markerLatDeg: probeLatPre,
     markerColor: '#34d399',
@@ -961,8 +902,254 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     timeSec
   });
 
-  if (!rw1A.rendered) {
-    // Graceful 2D fallback (Node unit tests or WebGL-disabled environments)
+  const probeLat = clamp(state.probeLatDeg ?? 15, -90, 90);
+  const ins = computeInsolationAtLatitude(probeLat, decDeg);
+  const tiltNote = tiltDeg < 0.3
+    ? 'ไม่เอียงแกน'
+    : (Math.abs(decDeg) < 0.1 ? 'วิษุวัต (เดคลิเนชัน 0°)' : (decDeg > 0 ? 'ขั้วเหนือรับแสง' : 'ขั้วใต้รับแสง'));
+  const decTxt = Math.abs(decDeg) < 0.05 ? '0°' : (decDeg > 0 ? `${decDeg.toFixed(1)}°N` : `${Math.abs(decDeg).toFixed(1)}°S`);
+  const pLatTxt = probeLat === 0 ? '0°' : `${Math.abs(probeLat).toFixed(0)}°${probeLat > 0 ? 'N' : 'S'}`;
+  const probeReadout = ins.isPolarNight
+    ? `${pLatTxt} • กลางคืนขั้วโลก (0 W/m²)`
+    : `${pLatTxt} • ${ins.noonFluxWm2.toFixed(0)} W/m² • ${ins.daylightHours.toFixed(1)} ชม.`;
+
+  if (rw1A.rendered) {
+    // 3D-synced incoming solar rays & photon pulses rotated rigidly with orbitGroup
+    const xStartWorld = clamp((eRect.x + eRect.w - 14 - cx) / globeR, 1.35, 2.22);
+    const rayFracs3D = [-0.68, -0.34, 0, 0.34, 0.68];
+    for (let ri = 0; ri < rayFracs3D.length; ri += 1) {
+      const rf = rayFracs3D[ri];
+      const xHit = Math.sqrt(Math.max(0, 1 - rf * rf)) * 1.03;
+      const pStart = rw1A.projectSystemPoint(xStartWorld, rf, 0);
+      const pEnd = rw1A.projectSystemPoint(xHit, rf, 0);
+      let endX = pEnd.sx;
+      let endY = pEnd.sy;
+      let alpha = 1.0;
+      if (pEnd.z < -0.02) {
+        const dy = pEnd.sy - cy;
+        const xLimb = cx + Math.sqrt(Math.max(0, globeR * globeR - dy * dy));
+        endX = Math.max(pEnd.sx, xLimb + 3);
+        alpha = 0.45;
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      drawArrow2D(
+        ctx,
+        pStart.sx,
+        pStart.sy,
+        endX,
+        endY,
+        isDark ? 'rgba(251, 191, 36, 0.70)' : 'rgba(217, 119, 6, 0.78)',
+        rf === 0 ? 2.2 : 1.35,
+        null,
+        6.5
+      );
+      const span = Math.hypot(endX - pStart.sx, endY - pStart.sy);
+      if (span > 18) {
+        const f = (photonPhase + ri * 0.19) % 1;
+        const px = pStart.sx + (endX - pStart.sx) * f;
+        const py = pStart.sy + (endY - pStart.sy) * f;
+        ctx.fillStyle = isDark ? 'rgba(254, 240, 138, 0.90)' : 'rgba(217, 119, 6, 0.85)';
+        ctx.beginPath();
+        ctx.arc(px, py, rf === 0 ? 3.2 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    const eqMid = rw1A.projectSystemPoint(Math.min(xStartWorld * 0.78, 1.56), 0, 0);
+    const obMid = rw1A.projectSystemPoint(Math.min(xStartWorld * 0.78, 1.52), 0.68, 0);
+    labelQueue.push({
+      sx: clamp(obMid.sx, eRect.x + 68, eRect.x + eRect.w - 46),
+      sy: clamp(obMid.sy - halfBeam - 14, eRect.y + 16, eRect.y + eRect.h - 24),
+      text: 'ลำแสงกว้างเท่ากัน (เฉียง = พื้นที่กว้าง)',
+      opts: { tier: 'secondary', fontSize: 9.5, priority: 2 }
+    });
+    labelQueue.push({
+      sx: clamp(eqMid.sx, eRect.x + 56, eRect.x + eRect.w - 46),
+      sy: clamp(eqMid.sy - halfBeam - 12, eRect.y + 20, eRect.y + eRect.h - 24),
+      text: 'ตั้งฉาก = เข้มมาก',
+      opts: { tier: 'primary', fontSize: 9.5, priority: 1 }
+    });
+
+    // 3D-foreshortened W -> E rotation indicator around North Pole
+    const npTip = rw1A.projectLatLon(90, 0, 1.24);
+    if (npTip.z > -0.35) {
+      ctx.save();
+      ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.88)' : 'rgba(2, 132, 199, 0.90)';
+      ctx.lineWidth = 1.65;
+      ctx.beginPath();
+      const arcPts = [];
+      for (let dLon = -65; dLon <= 65; dLon += 10) {
+        const pt = rw1A.projectLatLon(78, yaw1A + dLon, 1.18);
+        arcPts.push(pt);
+        if (arcPts.length === 1) ctx.moveTo(pt.sx, pt.sy);
+        else ctx.lineTo(pt.sx, pt.sy);
+      }
+      ctx.stroke();
+      if (arcPts.length >= 2) {
+        const p1 = arcPts[arcPts.length - 1];
+        const p0 = arcPts[arcPts.length - 2];
+        const ddx = p1.sx - p0.sx;
+        const ddy = p1.sy - p0.sy;
+        const dl = Math.hypot(ddx, ddy) || 1;
+        drawArrow2D(ctx, p1.sx - (ddx / dl) * 6, p1.sy - (ddy / dl) * 6, p1.sx, p1.sy, isDark ? '#7dd3fc' : '#0284c7', 1.65, null, 5.5);
+      }
+      ctx.restore();
+    }
+
+    // Subsolar point dot & probe latitude dot locked exactly on 3D globe coordinates
+    const subPt = rw1A.projectLatLon(decDeg, yaw1A + 90, 1.022);
+    ctx.save();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(subPt.sx, subPt.sy, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const probePt = rw1A.projectLatLon(probeLat, yaw1A + 90, 1.022);
+    ctx.save();
+    if (probePt.visible) {
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath();
+      ctx.arc(probePt.sx, probePt.sy, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.strokeStyle = pal.accent;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([2.5, 2.5]);
+      ctx.beginPath();
+      ctx.arc(probePt.sx, probePt.sy, 4.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    const npLbl = rw1A.projectLatLon(90, 0, 1.28);
+    labelQueue.push({
+      sx: clamp(npLbl.sx, eRect.x + 86, eRect.x + eRect.w - 86),
+      sy: npLbl.z < -0.25 ? Math.max(eRect.y + 14, cy - globeR - 20) : clamp(npLbl.sy - 14, eRect.y + 12, eRect.y + eRect.h - 24),
+      text: `แกนเอียง ${tiltDeg.toFixed(1)}° (${tiltNote})`,
+      opts: { tier: 'primary', fontSize: 10.0, priority: 1 }
+    });
+    labelQueue.push({
+      sx: Math.min(eRect.x + eRect.w - 14, subPt.sx + 34),
+      sy: clamp(subPt.sy + 42, eRect.y + 34, eRect.y + eRect.h - 28),
+      text: `จุดตั้งฉาก ${decTxt}`,
+      opts: { tier: 'primary', fontSize: 10.0, priority: 1, align: 'left', leaderFrom: { sx: subPt.sx, sy: subPt.sy } }
+    });
+
+    const prOutX = probePt.sx >= cx ? Math.min(eRect.x + eRect.w - 14, probePt.sx + 30) : Math.max(eRect.x + 14, probePt.sx - 24);
+    const prAlign = probePt.sx >= cx ? 'left' : 'right';
+    let prOutY = probePt.sy - 14;
+    if (Math.abs(prOutY - eqMid.sy) < halfBeam + 26) {
+      prOutY = prOutY <= eqMid.sy ? (eqMid.sy - halfBeam - 28) : (eqMid.sy + halfBeam + 28);
+    }
+    if (Math.abs(prOutY - obMid.sy) < halfBeam + 22) {
+      prOutY = obMid.sy - halfBeam - 26;
+    }
+    prOutY = clamp(prOutY, eRect.y + 34, eRect.y + eRect.h - 28);
+    labelQueue.push({
+      sx: prOutX,
+      sy: prOutY,
+      text: probeReadout,
+      opts: { tier: 'primary', fontSize: 9.4, align: prAlign, priority: 1, leaderFrom: { sx: probePt.sx, sy: probePt.sy } }
+    });
+
+    if (state.zoneOverlay === 'koppen') {
+      KOPPEN_ZONES.forEach((kz) => {
+        if (kz.code === 'H') return;
+        const latPos = kz.code === 'A' ? 10 : (kz.code === 'B' ? 26 : (kz.code === 'C' ? 40 : (kz.code === 'D' ? 57 : 76)));
+        const zPt = rw1A.projectLatLon(latPos, yaw1A - 18, 1.03);
+        if (!zPt.visible) return;
+        labelQueue.push({
+          sx: zPt.sx,
+          sy: zPt.sy + (kz.code === 'E' ? 4 : 0),
+          text: kz.code === 'D' ? 'D หนาวทวีป' : `${kz.code} ${kz.nameTh.replace('เขต', '')}`,
+          opts: { tier: 'primary', fontSize: 8.8, priority: 1 }
+        });
+      });
+    } else {
+      const zPos = tiltDeg < 0.5
+        ? [{ lat: 20, txt: 'เขตอบอุ่น (ทั้งโลก)' }]
+        : [
+            { lat: 0, txt: 'เขตร้อน' },
+            { lat: Math.min(54, tiltDeg + 18), txt: 'เขตอบอุ่น' },
+            { lat: Math.min(76, 90 - Math.max(10, tiltDeg * 0.5)), txt: 'เขตหนาว' }
+          ];
+      for (const zp of zPos) {
+        const zPt = rw1A.projectLatLon(zp.lat, yaw1A - 18, 1.03);
+        if (!zPt.visible) continue;
+        labelQueue.push({
+          sx: zPt.sx,
+          sy: zp.txt === 'เขตหนาว' ? zPt.sy - 6 : zPt.sy,
+          text: zp.txt,
+          opts: { tier: 'primary', fontSize: 9.0, priority: 1 }
+        });
+      }
+    }
+  } else {
+    // Graceful 2D fallback / Diagram mode (flat pitch = 0)
+    const drawBeamRibbon = (yMid, fill) => {
+      const yTop = yMid - halfBeam;
+      const yBot = yMid + halfBeam;
+      const dxTop = Math.sqrt(Math.max(0, globeR * globeR - Math.pow(yTop - cy, 2)));
+      const dxBot = Math.sqrt(Math.max(0, globeR * globeR - Math.pow(yBot - cy, 2)));
+      ctx.save();
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.moveTo(rayStartX, yTop);
+      ctx.lineTo(cx + dxTop, yTop);
+      const aTop = Math.atan2(yTop - cy, dxTop);
+      const aBot = Math.atan2(yBot - cy, dxBot);
+      ctx.arc(cx, cy, globeR, aTop, aBot, false);
+      ctx.lineTo(rayStartX, yBot);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, globeR, aTop, aBot, false);
+      ctx.stroke();
+      ctx.restore();
+      return { hitTop: { x: cx + dxTop, y: yTop }, hitBot: { x: cx + dxBot, y: yBot } };
+    };
+
+    drawBeamRibbon(cy, isDark ? 'rgba(251, 191, 36, 0.25)' : 'rgba(245, 158, 11, 0.21)');
+    const highHit = drawBeamRibbon(highY, isDark ? 'rgba(251, 191, 36, 0.16)' : 'rgba(245, 158, 11, 0.14)');
+
+    const rayFracs = [-0.72, -0.36, 0, 0.36, 0.72];
+    for (let ri = 0; ri < rayFracs.length; ri += 1) {
+      const rf = rayFracs[ri];
+      const ry = cy + rf * globeR;
+      const hitDx = Math.sqrt(Math.max(0, 1 - rf * rf)) * globeR;
+      const endX = cx + hitDx + 4;
+      drawArrow2D(ctx, rayStartX, ry, endX, ry, isDark ? 'rgba(251, 191, 36, 0.68)' : 'rgba(217, 119, 6, 0.74)', rf === 0 ? 2.2 : 1.35, null, 6.5);
+      const span = rayStartX - endX;
+      if (span > 18) {
+        const f = (photonPhase + ri * 0.19) % 1;
+        const px = rayStartX - f * span;
+        ctx.save();
+        ctx.fillStyle = isDark ? 'rgba(254, 240, 138, 0.90)' : 'rgba(217, 119, 6, 0.85)';
+        ctx.beginPath();
+        ctx.arc(px, ry, rf === 0 ? 3.2 : 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    labelQueue.push({
+      sx: Math.min(eRect.x + eRect.w - 46, (highHit.hitTop.x + rayStartX) * 0.56),
+      sy: highY - halfBeam - 14,
+      text: 'ลำแสงกว้างเท่ากัน (เฉียง = พื้นที่กว้าง)',
+      opts: { tier: 'secondary', fontSize: 9.5, priority: 2 }
+    });
+    labelQueue.push({
+      sx: Math.min(eRect.x + eRect.w - 46, (cx + globeR + rayStartX) * 0.52),
+      sy: cy - halfBeam - 12,
+      text: 'ตั้งฉาก = เข้มมาก',
+      opts: { tier: 'primary', fontSize: 9.5, priority: 1 }
+    });
+
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
@@ -1164,139 +1351,129 @@ function renderSubView1A(ctx, rect, state, timeSec, layoutOpts, labelQueue) {
     ctx.arc(cx, cy, globeR, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-  }
 
-  // Tilted Earth rotation axis + West -> East spin arrow around North Pole
-  const axLen = globeR * 1.24;
-  const axDx = Math.sin(tiltRad) * axLen;
-  const axDy = -Math.cos(tiltRad) * axLen;
-  ctx.save();
-  ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.58)' : 'rgba(30, 41, 59, 0.55)';
-  ctx.lineWidth = 1.4;
-  ctx.setLineDash([5, 4]);
-  ctx.beginPath();
-  ctx.moveTo(cx - axDx, cy - axDy);
-  ctx.lineTo(cx + axDx, cy + axDy);
-  ctx.stroke();
-  ctx.setLineDash([]);
+    // Tilted Earth rotation axis + West -> East spin arrow around North Pole
+    const axLen = globeR * 1.24;
+    const axDx = Math.sin(tiltRad) * axLen;
+    const axDy = -Math.cos(tiltRad) * axLen;
+    ctx.save();
+    ctx.strokeStyle = isDark ? 'rgba(226, 232, 240, 0.58)' : 'rgba(30, 41, 59, 0.55)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(cx - axDx, cy - axDy);
+    ctx.lineTo(cx + axDx, cy + axDy);
+    ctx.stroke();
+    ctx.setLineDash([]);
 
-  // Curved W -> E rotation indicator around tilted North Pole (analytical ellipse tangent)
-  const npX = cx + axDx * 0.90;
-  const npY = cy + axDy * 0.90;
-  ctx.translate(npX, npY);
-  ctx.rotate(tiltRad);
-  const rArcX = Math.max(14, globeR * 0.20);
-  const rArcY = Math.max(5.5, rArcX * 0.32);
-  ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.88)' : 'rgba(2, 132, 199, 0.90)';
-  ctx.lineWidth = 1.65;
-  ctx.beginPath();
-  ctx.ellipse(0, 0, rArcX, rArcY, 0, Math.PI * 0.14, Math.PI * 0.86, false);
-  ctx.stroke();
-  const aTip = Math.PI * 0.14;
-  const tX = rArcX * Math.cos(aTip);
-  const tY = rArcY * Math.sin(aTip);
-  const tanX = rArcX * Math.sin(aTip);
-  const tanY = -rArcY * Math.cos(aTip);
-  const tanLen = Math.hypot(tanX, tanY) || 1;
-  drawArrow2D(ctx, tX - (tanX / tanLen) * 6, tY - (tanY / tanLen) * 6, tX, tY, isDark ? '#7dd3fc' : '#0284c7', 1.65, null, 5.5);
-  ctx.restore();
+    // Curved W -> E rotation indicator around tilted North Pole (analytical ellipse tangent)
+    const npX = cx + axDx * 0.90;
+    const npY = cy + axDy * 0.90;
+    ctx.translate(npX, npY);
+    ctx.rotate(tiltRad);
+    const rArcX = Math.max(14, globeR * 0.20);
+    const rArcY = Math.max(5.5, rArcX * 0.32);
+    ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.88)' : 'rgba(2, 132, 199, 0.90)';
+    ctx.lineWidth = 1.65;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rArcX, rArcY, 0, Math.PI * 0.14, Math.PI * 0.86, false);
+    ctx.stroke();
+    const aTip = Math.PI * 0.14;
+    const tX = rArcX * Math.cos(aTip);
+    const tY = rArcY * Math.sin(aTip);
+    const tanX = rArcX * Math.sin(aTip);
+    const tanY = -rArcY * Math.cos(aTip);
+    const tanLen = Math.hypot(tanX, tanY) || 1;
+    drawArrow2D(ctx, tX - (tanX / tanLen) * 6, tY - (tanY / tanLen) * 6, tX, tY, isDark ? '#7dd3fc' : '#0284c7', 1.65, null, 5.5);
+    ctx.restore();
 
-  // Subsolar point marker
-  const subX = cx + globeR;
-  const subY = cy;
-  ctx.save();
-  ctx.fillStyle = '#f59e0b';
-  ctx.beginPath();
-  ctx.arc(subX, subY, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+    // Subsolar point marker
+    const subX = cx + globeR;
+    const subY = cy;
+    ctx.save();
+    ctx.fillStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.arc(subX, subY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-  // Probe latitude point marker
-  const probeLat = clamp(state.probeLatDeg ?? 15, -90, 90);
-  const ins = computeInsolationAtLatitude(probeLat, decDeg);
-  const pAng = (probeLat * Math.PI) / 180;
-  const pxLocal = globeR * Math.cos(pAng);
-  const pyLocal = -globeR * Math.sin(pAng);
-  const pRotX = cx + pxLocal * Math.cos(tiltRad) - pyLocal * Math.sin(tiltRad);
-  const pRotY = cy + pxLocal * Math.sin(tiltRad) + pyLocal * Math.cos(tiltRad);
-  ctx.save();
-  ctx.fillStyle = pal.accent;
-  ctx.beginPath();
-  ctx.arc(pRotX, pRotY, 3.6, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+    // Probe latitude point marker
+    const pAng = (probeLat * Math.PI) / 180;
+    const pxLocal = globeR * Math.cos(pAng);
+    const pyLocal = -globeR * Math.sin(pAng);
+    const pRotX = cx + pxLocal * Math.cos(tiltRad) - pyLocal * Math.sin(tiltRad);
+    const pRotY = cy + pxLocal * Math.sin(tiltRad) + pyLocal * Math.cos(tiltRad);
+    ctx.save();
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath();
+    ctx.arc(pRotX, pRotY, 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
-  const tiltNote = tiltDeg < 0.3
-    ? 'ไม่เอียงแกน'
-    : (Math.abs(decDeg) < 0.1 ? 'วิษุวัต (เดคลิเนชัน 0°)' : (decDeg > 0 ? 'ขั้วเหนือรับแสง' : 'ขั้วใต้รับแสง'));
-  labelQueue.push({
-    sx: cx + axDx,
-    sy: Math.max(eRect.y + 12, cy + axDy - 18),
-    text: `แกนเอียง ${tiltDeg.toFixed(1)}° (${tiltNote})`,
-    opts: { tier: 'primary', fontSize: 10.0, priority: 1 }
-  });
-  const decTxt = Math.abs(decDeg) < 0.05 ? '0°' : (decDeg > 0 ? `${decDeg.toFixed(1)}°N` : `${Math.abs(decDeg).toFixed(1)}°S`);
-  labelQueue.push({
-    sx: Math.min(eRect.x + eRect.w - 14, subX + 34),
-    sy: Math.min(eRect.y + eRect.h - 28, subY + 42),
-    text: `จุดตั้งฉาก ${decTxt}`,
-    opts: { tier: 'primary', fontSize: 10.0, priority: 1, align: 'left', leaderFrom: { sx: subX, sy: subY } }
-  });
-  // Place probeLat readout vertically clear of both solar-beam horizontal bands (cy ± 30, highY ± 26)
-  const pLatTxt = probeLat === 0 ? '0°' : `${Math.abs(probeLat).toFixed(0)}°${probeLat > 0 ? 'N' : 'S'}`;
-  const probeReadout = ins.isPolarNight
-    ? `${pLatTxt} • กลางคืนขั้วโลก (0 W/m²)`
-    : `${pLatTxt} • ${ins.noonFluxWm2.toFixed(0)} W/m² • ${ins.daylightHours.toFixed(1)} ชม.`;
-  const prOutX = pRotX >= cx ? Math.min(eRect.x + eRect.w - 14, pRotX + 30) : Math.max(eRect.x + 14, pRotX - 24);
-  const prAlign = pRotX >= cx ? 'left' : 'right';
-  let prOutY = pRotY - 14;
-  if (Math.abs(prOutY - cy) < halfBeam + 26) {
-    prOutY = prOutY <= cy ? (cy - halfBeam - 28) : (cy + halfBeam + 28);
-  }
-  if (Math.abs(prOutY - highY) < halfBeam + 22) {
-    prOutY = highY - halfBeam - 26;
-  }
-  prOutY = clamp(prOutY, eRect.y + 34, eRect.y + eRect.h - 28);
-  labelQueue.push({
-    sx: prOutX,
-    sy: prOutY,
-    text: probeReadout,
-    opts: { tier: 'primary', fontSize: 9.4, align: prAlign, priority: 1, leaderFrom: { sx: pRotX, sy: pRotY } }
-  });
-
-  // Always show active climate zone names (hide Tropical/Polar when axial tilt = 0°!)
-  if (state.zoneOverlay === 'koppen') {
-    KOPPEN_ZONES.forEach((kz, i) => {
-      if (kz.code === 'H') return;
-      const latPos = kz.code === 'A' ? 10 : (kz.code === 'B' ? 26 : (kz.code === 'C' ? 40 : (kz.code === 'D' ? 57 : 76)));
-      const yOff = -globeR * Math.sin((latPos * Math.PI) / 180);
-      const rx = cx + globeR * 0.10 * Math.cos(tiltRad) - yOff * Math.sin(tiltRad);
-      const ry = cy + globeR * 0.10 * Math.sin(tiltRad) + yOff * Math.cos(tiltRad);
-      labelQueue.push({
-        sx: rx - 18 - (i % 2) * 8,
-        sy: ry + (kz.code === 'E' ? 8 : 0),
-        text: kz.code === 'D' ? 'D หนาวทวีป' : `${kz.code} ${kz.nameTh.replace('เขต', '')}`,
-        opts: { tier: 'primary', fontSize: 8.8, priority: 1 }
-      });
+    labelQueue.push({
+      sx: cx + axDx,
+      sy: Math.max(eRect.y + 12, cy + axDy - 18),
+      text: `แกนเอียง ${tiltDeg.toFixed(1)}° (${tiltNote})`,
+      opts: { tier: 'primary', fontSize: 10.0, priority: 1 }
     });
-  } else {
-    const zPos = tiltDeg < 0.5
-      ? [{ lat: 20, txt: 'เขตอบอุ่น (ทั้งโลก)' }]
-      : [
-          { lat: 0, txt: 'เขตร้อน' },
-          { lat: Math.min(54, tiltDeg + 18), txt: 'เขตอบอุ่น' },
-          { lat: Math.min(76, 90 - Math.max(10, tiltDeg * 0.5)), txt: 'เขตหนาว' }
-        ];
-    for (const zp of zPos) {
-      const yOff = -globeR * Math.sin((zp.lat * Math.PI) / 180);
-      const rx = cx - globeR * 0.24 * Math.cos(tiltRad) - yOff * Math.sin(tiltRad);
-      const ry = cy - globeR * 0.24 * Math.sin(tiltRad) + yOff * Math.cos(tiltRad);
-      labelQueue.push({
-        sx: rx,
-        sy: zp.txt === 'เขตหนาว' ? ry - 12 : ry,
-        text: zp.txt,
-        opts: { tier: 'primary', fontSize: 9.0, priority: 1 }
+    labelQueue.push({
+      sx: Math.min(eRect.x + eRect.w - 14, subX + 34),
+      sy: Math.min(eRect.y + eRect.h - 28, subY + 42),
+      text: `จุดตั้งฉาก ${decTxt}`,
+      opts: { tier: 'primary', fontSize: 10.0, priority: 1, align: 'left', leaderFrom: { sx: subX, sy: subY } }
+    });
+    // Place probeLat readout vertically clear of both solar-beam horizontal bands (cy ± 30, highY ± 26)
+    const prOutX = pRotX >= cx ? Math.min(eRect.x + eRect.w - 14, pRotX + 30) : Math.max(eRect.x + 14, pRotX - 24);
+    const prAlign = pRotX >= cx ? 'left' : 'right';
+    let prOutY = pRotY - 14;
+    if (Math.abs(prOutY - cy) < halfBeam + 26) {
+      prOutY = prOutY <= cy ? (cy - halfBeam - 28) : (cy + halfBeam + 28);
+    }
+    if (Math.abs(prOutY - highY) < halfBeam + 22) {
+      prOutY = highY - halfBeam - 26;
+    }
+    prOutY = clamp(prOutY, eRect.y + 34, eRect.y + eRect.h - 28);
+    labelQueue.push({
+      sx: prOutX,
+      sy: prOutY,
+      text: probeReadout,
+      opts: { tier: 'primary', fontSize: 9.4, align: prAlign, priority: 1, leaderFrom: { sx: pRotX, sy: pRotY } }
+    });
+
+    // Always show active climate zone names (hide Tropical/Polar when axial tilt = 0°!)
+    if (state.zoneOverlay === 'koppen') {
+      KOPPEN_ZONES.forEach((kz, i) => {
+        if (kz.code === 'H') return;
+        const latPos = kz.code === 'A' ? 10 : (kz.code === 'B' ? 26 : (kz.code === 'C' ? 40 : (kz.code === 'D' ? 57 : 76)));
+        const yOff = -globeR * Math.sin((latPos * Math.PI) / 180);
+        const rx = cx + globeR * 0.10 * Math.cos(tiltRad) - yOff * Math.sin(tiltRad);
+        const ry = cy + globeR * 0.10 * Math.sin(tiltRad) + yOff * Math.cos(tiltRad);
+        labelQueue.push({
+          sx: rx - 18 - (i % 2) * 8,
+          sy: ry + (kz.code === 'E' ? 8 : 0),
+          text: kz.code === 'D' ? 'D หนาวทวีป' : `${kz.code} ${kz.nameTh.replace('เขต', '')}`,
+          opts: { tier: 'primary', fontSize: 8.8, priority: 1 }
+        });
       });
+    } else {
+      const zPos = tiltDeg < 0.5
+        ? [{ lat: 20, txt: 'เขตอบอุ่น (ทั้งโลก)' }]
+        : [
+            { lat: 0, txt: 'เขตร้อน' },
+            { lat: Math.min(54, tiltDeg + 18), txt: 'เขตอบอุ่น' },
+            { lat: Math.min(76, 90 - Math.max(10, tiltDeg * 0.5)), txt: 'เขตหนาว' }
+          ];
+      for (const zp of zPos) {
+        const yOff = -globeR * Math.sin((zp.lat * Math.PI) / 180);
+        const rx = cx - globeR * 0.24 * Math.cos(tiltRad) - yOff * Math.sin(tiltRad);
+        const ry = cy - globeR * 0.24 * Math.sin(tiltRad) + yOff * Math.cos(tiltRad);
+        labelQueue.push({
+          sx: rx,
+          sy: zp.txt === 'เขตหนาว' ? ry - 12 : ry,
+          text: zp.txt,
+          opts: { tier: 'primary', fontSize: 9.0, priority: 1 }
+        });
+      }
     }
   }
 
