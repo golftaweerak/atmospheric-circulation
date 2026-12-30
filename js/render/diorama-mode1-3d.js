@@ -34,11 +34,11 @@ import {
   applyTimeOfDayAtmosphere,
   createInstancedForest,
   estimateTerrainSlope
-} from '../../share/realworld/diorama-core.js?v=11';
+} from '../../share/realworld/diorama-core.js?v=12';
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=55';
+} from '../core/physics-radiation.js?v=56';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);

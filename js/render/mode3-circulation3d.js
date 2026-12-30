@@ -22,13 +22,13 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=55';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=55';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=55';
-import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=11';
-import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=11';
-import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=11';
-import { renderAsiaMonsoonDiorama3D } from './diorama-mode3-3d.js?v=55';
+} from '../core/physics-circulation3d.js?v=56';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=56';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=56';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=12';
+import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=12';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=12';
+import { renderAsiaMonsoonDiorama3D } from './diorama-mode3-3d.js?v=56';
 
 const monsoonFlowField = new StreamlineField2D(1600, 5);
 
@@ -590,7 +590,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
       sx: isShort ? rect.x + 12 : cx,
       sy: rect.y + (isShort ? 8 : 14),
       text: bounds.rotating
-        ? (isShort ? `3 เซลล์ • ${MONTH_NAMES_TH[monthIdx]} (${omegaScale.toFixed(1)}×)` : `ลูกโลก 3 มิติ • ${MONTH_NAMES_TH[monthIdx]} (อัตราหมุน ${omegaScale.toFixed(1)}× • ลากหมุน / ซูมได้)`)
+        ? (isShort ? `3 เซลล์ • ${MONTH_NAMES_TH[monthIdx]} (${omegaScale.toFixed(1)}×)` : `ลูกโลก • ${MONTH_NAMES_TH[monthIdx]} (อัตราหมุน ${omegaScale.toFixed(1)}× • ลากหมุน / ซูมได้)`)
         : 'แบบจำลองเซลล์เดี่ยว (โลกไม่หมุน 0×)',
       opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
     });
@@ -984,7 +984,7 @@ function renderSubView3A(ctx, rect, state, camera3d, dtSec, timeSec, labelQueue,
     sx: isShort ? rect.x + 12 : cx,
     sy: rect.y + (isShort ? 8 : 14),
     text: bounds.rotating
-      ? (isShort ? `3 เซลล์ • ${MONTH_NAMES_TH[monthIdx]} (${omegaScale.toFixed(1)}×)` : `ลูกโลก 3 มิติ • ${MONTH_NAMES_TH[monthIdx]} (อัตราหมุน ${omegaScale.toFixed(1)}× • ลากหมุน / ซูมได้)`)
+      ? (isShort ? `3 เซลล์ • ${MONTH_NAMES_TH[monthIdx]} (${omegaScale.toFixed(1)}×)` : `ลูกโลก • ${MONTH_NAMES_TH[monthIdx]} (อัตราหมุน ${omegaScale.toFixed(1)}× • ลากหมุน / ซูมได้)`)
       : 'แบบจำลองเซลล์เดี่ยว (โลกไม่หมุน 0×)',
     opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
   });

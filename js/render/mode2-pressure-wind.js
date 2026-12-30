@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=55';
-import { clamp } from '../core/physics-radiation.js?v=55';
+} from '../core/physics-wind.js?v=56';
+import { clamp } from '../core/physics-radiation.js?v=56';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=55';
-import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=11';
-import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=11';
+} from './canvas-labels.js?v=56';
+import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=12';
+import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=12';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=55';
+} from './diorama-mode2-3d.js?v=56';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -1321,10 +1321,10 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
         text: isGeoMode
           ? (isDual
               ? 'เทียบ 2 ซีกโลก • ไอโซบาร์ขนาน • PGF = CF (ลากหมุน / ซูมได้)'
-              : 'พื้นผิวความกด 3 มิติ • ไอโซบาร์ขนาน • PGF = CF (ลมจีโอสโตรฟิก) (ลากหมุน / ซูมได้)')
+              : 'พื้นผิวความกด • ไอโซบาร์ขนาน • PGF = CF (ลมจีโอสโตรฟิก) (ลากหมุน / ซูมได้)')
           : (isDual
               ? `เทียบ 2 ซีกโลก • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`
-              : `พื้นผิวความกด 3 มิติ • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`),
+              : `พื้นผิวความกด • ${isLow ? 'หย่อม L' : 'บริเวณ H'} • ${modeTxt} (ลากหมุน / ซูมได้)`),
         opts: { tier: 'primary', fontSize: 10.3, priority: 1 }
       });
       const emitBasinLabels = (ba, fs, header) => {
@@ -1626,7 +1626,7 @@ function renderSubView2B(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     labelQueue.push({
       sx: cx,
       sy: cyTop + 8,
-      text: `ตัดขวาง 3 มิติ: ${fs.weatherTh}`,
+      text: `ภาคตัดขวาง: ${fs.weatherTh}`,
       opts: { tier: 'secondary', fontSize: 9.4, priority: 2 }
     });
   }

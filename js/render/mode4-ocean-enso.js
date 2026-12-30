@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=55';
-import { clamp } from '../core/physics-radiation.js?v=55';
+} from '../core/physics-ocean-enso.js?v=56';
+import { clamp } from '../core/physics-radiation.js?v=56';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,12 +26,12 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=55';
-import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=11';
-import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=11';
-import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=11';
-import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../../share/realworld/cross-section-lighting.js?v=11';
-import { renderEkmanDiorama3D, renderEnsoDiorama3D } from '../../share/realworld/ocean-diorama-engine.js?v=11';
+} from './canvas-labels.js?v=56';
+import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=12';
+import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=12';
+import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=12';
+import { drawCoastalUpwellingBlock3D, drawPacificEnsoBlock3D } from '../../share/realworld/cross-section-lighting.js?v=12';
+import { renderEkmanDiorama3D, renderEnsoDiorama3D } from '../../share/realworld/ocean-diorama-engine.js?v=12';
 
 const oceanFlowField = new StreamlineField2D(1500, 5);
 const OCEAN_SPHERE_COUNT = 220;
@@ -366,7 +366,7 @@ function renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layout
     sx: isShort ? rect.x + 12 : cx,
     sy: rect.y + (isShort ? 8 : 14),
     text: gyreActive
-      ? (isShort ? `กระแสน้ำ 3 มิติ • ลม ${Math.round(windDrive * 100)}%` : `ลูกโลกกระแสน้ำ 3 มิติ • ลม ${Math.round(windDrive * 100)}% • อัตราหมุน ${omegaScale.toFixed(1)}× (ลากหมุน / ซูมได้)`)
+      ? (isShort ? `กระแสน้ำ • ลม ${Math.round(windDrive * 100)}%` : `ลูกโลกกระแสน้ำ • ลม ${Math.round(windDrive * 100)}% • อัตราหมุน ${omegaScale.toFixed(1)}× (ลากหมุน / ซูมได้)`)
       : 'ไร้แรงคอริออลิส (อัตราหมุน ≈ 0) — ไม่เกิดวงจรไจร์หมุนวน',
     opts: { tier: 'primary', fontSize: isShort ? 9.6 : 10.4, align: isShort ? 'left' : 'center', priority: 1 }
   });
@@ -841,7 +841,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
         ? (Math.abs(ek.latDeg) < 2
             ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
             : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCue})`)
-        : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue} (ลากหมุน / ซูมได้)`,
+        : `เอ็กแมน • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue} (ลากหมุน / ซูมได้)`,
       opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
     });
     if (a.wind.visible) {
@@ -885,7 +885,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
       ? (Math.abs(ek.latDeg) < 2
           ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
           : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCue})`)
-      : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue}`,
+      : `เอ็กแมน • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCue}`,
     opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
   });
   labelQueue.push({
@@ -1206,7 +1206,7 @@ function renderEkmanCrossSection(ctx, rect, state, timeSec, labelQueue, layoutOp
       ? (Math.abs(ek.latDeg) < 2
           ? 'การขนส่งเอ็กแมนชายฝั่ง • เส้นศูนย์สูตร 0° (ไม่เกิดน้ำผุด–น้ำจม)'
           : `การขนส่งเอ็กแมนชายฝั่ง • เคลื่อนที่ขนานฝั่ง (${hemiCueLegacy})`)
-      : `เอ็กแมน 3 มิติ • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCueLegacy}`,
+      : `เอ็กแมน • ${isUp ? 'น้ำผุด' : 'น้ำจม'} • ${hemiCueLegacy}`,
     opts: { tier: 'primary', fontSize: 10.2, priority: 1 }
   });
   const wLblPos = iso(0.02, 0.48, 1.08);

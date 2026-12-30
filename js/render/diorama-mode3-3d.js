@@ -33,13 +33,13 @@ import {
   DIORAMA_TONE_EXPOSURE,
   applyTimeOfDayAtmosphere,
   createInstancedForest
-} from '../../share/realworld/diorama-core.js?v=11';
-import { getGeoData } from '../../share/realworld/cartography-engine.js?v=11';
+} from '../../share/realworld/diorama-core.js?v=12';
+import { getGeoData } from '../../share/realworld/cartography-engine.js?v=12';
 import {
   computeAsiaMonsoonTroughLat,
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=55';
+} from '../core/physics-circulation3d.js?v=56';
 
 const LON_MIN = 65;
 const LON_MAX = 125;

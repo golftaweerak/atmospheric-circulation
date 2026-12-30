@@ -741,8 +741,8 @@ html.dark .ac-dock-btn.is-primary {
 
 .ac-select {
   width: 100%;
-  min-height: 34px;
-  padding: 0.34rem 0.52rem;
+  min-height: 0;
+  padding: 9px 34px 9px 12px;
   border-radius: 0.55rem;
   border: 1px solid var(--panel-border);
   background: var(--gg-bg-page);

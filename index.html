@@ -10,8 +10,8 @@
   <title>การหมุนเวียนอากาศและกระแสน้ำ — Atmospheric Circulation Lab</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
-  <link rel="stylesheet" href="./share/aurora-shell.css?v=11">
-  <link rel="stylesheet" href="./styles/main.css?v=55">
+  <link rel="stylesheet" href="./share/aurora-shell.css?v=12">
+  <link rel="stylesheet" href="./styles/main.css?v=56">
   <script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('gg-embed-mode');}catch(e){}</script>
 </head>
 
@@ -66,7 +66,7 @@
           <path d="M3.5 9h17M3.5 15h17"></path>
         </svg>
         <span class="label-full gg-tab-label-desktop">การหมุนเวียนอากาศ 3 เซลล์</span>
-        <span class="label-short gg-tab-label-mobile">ลูกโลก 3 มิติ</span>
+        <span class="label-short gg-tab-label-mobile">ลูกโลก</span>
       </button>
       <button type="button" class="tab-btn" role="tab" id="tabBtnMode4" aria-selected="false" data-mode="mode4">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
@@ -171,7 +171,7 @@
                 <button type="button" class="ac-seg-btn is-active" data-zone-overlay="latitude">3 เขตละติจูด</button>
                 <button type="button" class="ac-seg-btn" data-zone-overlay="koppen">เคิปเปน</button>
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1A" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1A" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -206,7 +206,7 @@
                 <div class="ac-field-head"><label for="slCustomAlbedo">ปรับค่าอัลบีโดเอง (<span data-latex="\alpha">α</span>)</label><span class="ac-val" id="slCustomAlbedoVal">0.16</span></div>
                 <input type="range" id="slCustomAlbedo" min="0.05" max="0.90" step="0.01" value="0.16">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1B" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1B" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -231,7 +231,7 @@
                 <div class="ac-field-head"><label for="slWindSpeed">ความเร็วลมปะทะเขา<small class="ac-subnote">ส่งผลต่อฟลักซ์ความชื้นและอัตราฝน (mm/h) เท่านั้น ไม่เปลี่ยน <span data-latex="\Gamma_d = 9.8">Γ<sub>d</sub> = 9.8</span> / <span data-latex="\Gamma_m = 5.5\ ^\circ\mathrm{C/km}">Γ<sub>m</sub> = 5.5 °C/km</span></small></label><span class="ac-val" id="slWindSpeedVal">10 m/s</span></div>
                 <input type="range" id="slWindSpeed" min="2" max="25" step="1" value="10">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1D" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1D" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -252,7 +252,7 @@
                 <div class="ac-field-head"><label for="slAtmoLat">ละติจูด (ระดับโทรโพพอส)</label><span class="ac-val" id="slAtmoLatVal">45°</span></div>
                 <input type="range" id="slAtmoLat" min="0" max="90" step="5" value="45">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1C" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam1C" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -274,7 +274,7 @@
                 <div class="ac-field-head"><label for="slTempR">อุณหภูมิเมือง B</label><span class="ac-val" id="slTempRVal">34°C</span></div>
                 <input type="range" id="slTempR" min="10" max="42" step="1" value="34">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2ACities" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2ACities" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </div>
             <div class="ac-wind-sub" data-wind-panel="coast" hidden>
               <div class="ac-field">
@@ -285,7 +285,7 @@
                 <button type="button" class="ac-seg-btn is-active" data-coast-tod="day">กลางวัน (ลมทะเล)</button>
                 <button type="button" class="ac-seg-btn" data-coast-tod="night">กลางคืน (ลมบก)</button>
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2ACoast" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2ACoast" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </div>
             <div class="ac-wind-sub" data-wind-panel="valley" hidden>
               <div class="ac-field">
@@ -296,7 +296,7 @@
                 <button type="button" class="ac-seg-btn is-active" data-valley-tod="day">กลางวัน (ลมหุบเขา)</button>
                 <button type="button" class="ac-seg-btn" data-valley-tod="night">กลางคืน (ลมภูเขา)</button>
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2A" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2A" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </div>
             <div class="ac-wind-sub" data-wind-panel="monsoon" hidden>
               <div class="ac-field">
@@ -307,7 +307,7 @@
                 <button type="button" class="ac-seg-btn is-active" data-monsoon="summer">มรสุม SW</button>
                 <button type="button" class="ac-seg-btn" data-monsoon="winter">มรสุม NE</button>
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2AMonsoon" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2AMonsoon" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </div>
           </div>
 
@@ -355,13 +355,13 @@
                 <div class="ac-field-head"><label for="slFriction">แรงเสียดทานผิวพื้น (<span data-latex="k_f">k<sub>f</sub></span>)</label><span class="ac-val" id="slFrictionVal">0.35</span></div>
                 <input type="range" id="slFriction" min="0" max="0.8" step="0.05" value="0.35">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2B" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam2B" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
           <!-- 3A: 3D Globe 1-Cell vs 3-Cell (Single Source of Truth — zero duplicate toggles) -->
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="3A" hidden>
-            <h3 class="ac-card-title">ลูกโลก 3 มิติ &amp; 3 เซลล์</h3>
+            <h3 class="ac-card-title">ลูกโลก &amp; 3 เซลล์</h3>
             <div class="ac-field">
               <div class="ac-field-head"><label for="slOmegaScale">อัตราการหมุนของโลก (<span data-latex="\Omega">Ω</span>)</label><span class="ac-val" id="slOmegaScaleVal">1.0×</span></div>
               <input type="range" id="slOmegaScale" min="0" max="3.0" step="0.1" value="1.0">
@@ -372,7 +372,7 @@
               </div>
             </div>
             <div class="ac-field">
-              <div class="ac-field-head"><span>ชั้นลมบนลูกโลก 3 มิติ</span></div>
+              <div class="ac-field-head"><span>ชั้นลมบนลูกโลก</span></div>
               <div class="ac-seg">
                 <button type="button" class="ac-seg-btn" data-wind3d-preset="lower" aria-pressed="false">ลมชั้นล่าง</button>
                 <button type="button" class="ac-seg-btn" data-wind3d-preset="upper" aria-pressed="false">ลมชั้นบน</button>
@@ -392,7 +392,7 @@
                 <span>หมุนลูกโลกอัตโนมัติ</span>
                 <input type="checkbox" id="chkSpinGlobe3D" checked>
               </label>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam3D" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam3D" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -414,7 +414,7 @@
                 <div class="ac-field-head"><label for="slMonsoonStrength">กำลังความต่างความร้อนบก–ทะเล</label><span class="ac-val" id="slMonsoonStrengthVal">100%</span></div>
                 <input type="range" id="slMonsoonStrength" min="0.3" max="1.6" step="0.1" value="1.0">
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam3B" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam3B" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -422,7 +422,7 @@
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4A" hidden>
             <h3 class="ac-card-title">กระแสน้ำมหาสมุทรโลก</h3>
             <div class="ac-seg" hidden aria-hidden="true">
-              <button type="button" class="ac-seg-btn is-active" data-m4a-proj="globe3d" aria-pressed="true">ลูกโลก 3 มิติ</button>
+              <button type="button" class="ac-seg-btn is-active" data-m4a-proj="globe3d" aria-pressed="true">ลูกโลก</button>
               <button type="button" class="ac-seg-btn" data-m4a-proj="map2d" aria-pressed="false">แผนที่ 2 มิติ</button>
             </div>
             <div class="ac-gyre-controls" id="acGyreControls">
@@ -440,7 +440,7 @@
                   <span>หมุนลูกโลกอัตโนมัติ</span>
                   <input type="checkbox" id="chkSpinOceanGlobe" checked>
                 </label>
-                <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4A" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+                <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4A" data-webgl-only>รีเซ็ตมุมกล้อง</button>
               </details>
             </div>
           </div>
@@ -468,14 +468,14 @@
                   <input type="range" id="slEkmanWindSpeed" min="2" max="20" step="1" value="10">
                 </div>
                 <div class="ac-field">
-                  <div class="ac-field-head"><span>มุมกล้อง 3 มิติ</span></div>
+                  <div class="ac-field-head"><span>มุมกล้อง</span></div>
                   <div class="ac-seg">
                     <button type="button" class="ac-seg-btn is-active" data-ekman-cam="iso">มุมเฉียง 3D</button>
                     <button type="button" class="ac-seg-btn" data-ekman-cam="top">มองบน 45°–90°</button>
                     <button type="button" class="ac-seg-btn" data-ekman-cam="side">ตัดขวางข้าง</button>
                   </div>
                 </div>
-                <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4C" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+                <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4C" data-webgl-only>รีเซ็ตมุมกล้อง</button>
               </details>
             </div>
           </div>
@@ -500,14 +500,14 @@
             <details class="ac-more-details ac-advanced-details" data-adv-subview="4B">
               <summary><span class="ac-adv-summary-label">+ ปัจจัยเพิ่มเติม (<span class="ac-adv-total">1</span>)</span><span class="ac-adv-badge" hidden></span></summary>
               <div class="ac-field">
-                <div class="ac-field-head"><span>มุมกล้อง 3 มิติ</span></div>
+                <div class="ac-field-head"><span>มุมกล้อง</span></div>
                 <div class="ac-seg">
                   <button type="button" class="ac-seg-btn is-active" data-enso-cam="iso">มุมเฉียง 3D</button>
                   <button type="button" class="ac-seg-btn" data-enso-cam="top">มองบน SST</button>
                   <button type="button" class="ac-seg-btn" data-enso-cam="side">ตัดขวางเทอร์โมไคลน์</button>
                 </div>
               </div>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4B" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4B" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -533,7 +533,7 @@
                 <span>หมุนลูกโลกอัตโนมัติ</span>
                 <input type="checkbox" id="chkSpinThcGlobe" checked>
               </label>
-              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4D" data-webgl-only>รีเซ็ตมุมกล้อง 3 มิติ</button>
+              <button type="button" class="ac-seg-btn ac-full-btn" id="btnResetCam4D" data-webgl-only>รีเซ็ตมุมกล้อง</button>
             </details>
           </div>
 
@@ -634,7 +634,7 @@
               <input type="checkbox" id="sbChkUpperWinds3D" data-layer-sync="showUpperWinds3D" checked>
             </label>
             <label class="ac-switch-row" for="sbChkAtmShell3D" data-layer-mode="3A">
-              <span>เปลือกบรรยากาศ 3 มิติ</span>
+              <span>เปลือกบรรยากาศ</span>
               <input type="checkbox" id="sbChkAtmShell3D" data-layer-sync="showAtmShell3D" checked>
             </label>
             <label class="ac-switch-row" for="sbChkGlobeClouds3D" data-layer-mode="3A">
@@ -658,10 +658,10 @@
 
       <div class="ac-stage-top">
         <div class="ac-toolbar-pill" id="acSubViewBar" role="toolbar" aria-label="มุมมองย่อย"></div>
-        <div class="ac-toolbar-pill ac-viewmode-pill" id="acViewModeBar" role="group" aria-label="สลับมุมมอง 3 มิติ หรือ Diagram 2 มิติ">
-          <button type="button" class="ac-chip-btn is-active" id="btnViewMode3D" data-view-mode="3d" aria-pressed="true">3 มิติ</button>
+        <div class="ac-toolbar-pill ac-viewmode-pill" id="acViewModeBar" role="group" aria-label="สลับมุมมอง หรือ Diagram 2 มิติ">
+          <button type="button" class="ac-chip-btn is-active" id="btnViewMode3D" data-view-mode="3d" aria-pressed="true">จำลอง</button>
           <button type="button" class="ac-chip-btn" id="btnViewMode2D" data-view-mode="diagram" aria-pressed="false">Diagram 2 มิติ</button>
-          <button type="button" class="ac-chip-btn ac-reset-cam-btn" id="btnResetCamActive" aria-label="รีเซ็ตมุมกล้อง 3 มิติ" title="รีเซ็ตมุมกล้อง 3 มิติ" data-webgl-only>
+          <button type="button" class="ac-chip-btn ac-reset-cam-btn" id="btnResetCamActive" aria-label="รีเซ็ตมุมกล้อง" title="รีเซ็ตมุมกล้อง" data-webgl-only>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
               <path d="M3 3v5h5"></path>
@@ -844,7 +844,7 @@
       <input type="checkbox" id="popChkUpperWinds3D" data-layer-sync="showUpperWinds3D" checked>
     </label>
     <label class="ac-switch-row" for="popChkAtmShell3D" data-layer-mode="3A">
-      <span>เปลือกบรรยากาศ 3 มิติ</span>
+      <span>เปลือกบรรยากาศ</span>
       <input type="checkbox" id="popChkAtmShell3D" data-layer-sync="showAtmShell3D" checked>
     </label>
     <label class="ac-switch-row" for="popChkGlobeClouds3D" data-layer-mode="3A">
@@ -862,9 +862,9 @@
     <p style="font-size:0.86rem;line-height:1.6;">ห้องทดลองนี้เน้นการปรับตัวแปรและสังเกตปรากฏการณ์จริงแบบโต้ตอบ ครบทั้งรังสีดวงอาทิตย์และอัลบีโด ภูเขากั้นลมและเงาฝน แผนภาพบรรยากาศ 0–120 km แรงเกิดลม 4 แรง การหมุนเวียนอากาศ 3 เซลล์ และเอนโซ (ENSO)</p>
     <ul style="font-size:0.84rem;line-height:1.65;">
       <li><strong>แท็บ 1 (รังสี &amp; เขต):</strong> สลับมุมมองย่อย รังสี &amp; เขต, อัลบีโด, เงาฝน และบรรยากาศ 120 km</li>
-      <li><strong>แท็บ 2 (ความกด &amp; ลม):</strong> สลับ ลมความร้อน, ลมทะเล–บก 3 มิติ, <strong>ลมหุบเขา–ภูเขา 3 มิติ (Valley/Mountain Breeze)</strong>, มรสุม และสนามเส้นไอโซบาร์ H/L (รองรับ PGF = CF และเทียบ 2 ซีกโลก)</li>
-      <li><strong>แท็บ 3 (ลูกโลก 3 มิติ):</strong> การหมุนเวียนอากาศ 3 เซลล์เทียบโลกไม่หมุน (1 เซลล์) และแผนที่มรสุมเอเชีย–ไทย</li>
-      <li><strong>แท็บ 4 (มหาสมุทร):</strong> กระแสน้ำไจร์โลก, น้ำผุด–น้ำจมชายฝั่ง, บล็อก 3 มิติเอลนีโญ–ลานีญา และ<strong>สายพานน้ำลึกมหาสมุทร (Thermohaline Circulation / AMOC)</strong></li>
+      <li><strong>แท็บ 2 (ความกด &amp; ลม):</strong> สลับ ลมความร้อน, ลมทะเล–บก, <strong>ลมหุบเขา–ภูเขา (Valley/Mountain Breeze)</strong>, มรสุม และสนามเส้นไอโซบาร์ H/L (รองรับ PGF = CF และเทียบ 2 ซีกโลก)</li>
+      <li><strong>แท็บ 3 (ลูกโลก):</strong> การหมุนเวียนอากาศ 3 เซลล์เทียบโลกไม่หมุน (1 เซลล์) และแผนที่มรสุมเอเชีย–ไทย</li>
+      <li><strong>แท็บ 4 (มหาสมุทร):</strong> กระแสน้ำไจร์โลก, น้ำผุด–น้ำจมชายฝั่ง, บล็อกเอลนีโญ–ลานีญา และ<strong>สายพานน้ำลึกมหาสมุทร (Thermohaline Circulation / AMOC)</strong></li>
       <li><strong>จอคู่ 50:50 (จอใหญ่ ≥ 1024px):</strong> กดปุ่ม “จอคู่ 50:50” เพื่อดูภาพจำลองคู่กราฟวิเคราะห์พร้อมกัน</li>
     </ul>
     <form method="dialog" style="text-align:right;"><button type="submit" class="ac-chip-btn is-active" autofocus>เข้าใจแล้ว</button></form>
@@ -873,8 +873,8 @@
   <div id="acTermPopover" class="ac-term-popover" role="tooltip" hidden></div>
 
   <script type="module">
-    import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=11';
-    import { initAtmosphericApp } from './js/app.js?v=55';
+    import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=12';
+    import { initAtmosphericApp } from './js/app.js?v=56';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

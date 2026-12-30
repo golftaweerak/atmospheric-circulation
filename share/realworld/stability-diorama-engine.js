@@ -21,7 +21,7 @@ import {
   applyTimeOfDayAtmosphere, drawTimeOfDaySky2D,
   createInstancedForest, estimateTerrainSlope,
   withSceneEnvironment, onWebGLContextChange
-} from './diorama-core.js?v=11';
+} from './diorama-core.js?v=12';
 
 let stabilityCtxHookBound = false;
 function ensureStabilityContextRecovery() {
@@ -2655,11 +2655,13 @@ export function renderCloudAtlasDiorama3D(ctx, rect, cloudState = {}, cameraOpts
   s.camera.updateProjectionMatrix();
   s.camera.updateMatrixWorld(true);
 
-  // Highlight selected cloud genus cleanly while dimming others subtly for height comparison
+  // Highlight selected cloud genus cleanly while lighting clouds formed by the active lifting mechanism
   const selected = cloudState.selectedCloudCode || 'Cb';
+  const liftClouds = new Set(Array.isArray(cloudState.liftingClouds) ? cloudState.liftingClouds : []);
   for (const [code, grp] of Object.entries(s.cloudGroups)) {
     const isSel = code === selected;
-    const mul = isSel ? 1.05 : 0.46;
+    const inLift = liftClouds.size > 0 && liftClouds.has(code);
+    const mul = isSel ? 1.08 : (inLift ? 0.88 : (liftClouds.size > 0 ? 0.28 : 0.46));
     grp.children.forEach((child) => {
       if (child.material && child.userData.baseOp !== undefined) {
         child.material.opacity = clamp(child.userData.baseOp * mul, 0.08, 0.98);

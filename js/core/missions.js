@@ -4,10 +4,10 @@
  * Natural Thai (Standard Textbook Reference) — Zero Emoji.
  */
 
-import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=55';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=55';
-import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=55';
-import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=55';
+import { MONTH_NAMES_TH, computeSolarDeclinationDeg, computeInsolationAtLatitude, computeOrographicProfile } from './physics-radiation.js?v=56';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=56';
+import { getCellBoundaries, computeAsiaMonsoonTroughLat } from './physics-circulation3d.js?v=56';
+import { computeEkmanTransport, computeENSOState } from './physics-ocean-enso.js?v=56';
 
 export function canUnlockMissionSolve({ attempts = 0, hintViewed = false } = {}) {
   return Boolean(Number(attempts) >= 1 || hintViewed);
@@ -71,10 +71,10 @@ export const LAB_MISSIONS = [
     number: 5,
     mode: 'mode3',
     subView: '3A',
-    categoryTh: 'ลูกโลก 3 มิติ',
+    categoryTh: 'ลูกโลก',
     titleTh: 'เร่งการหมุนโลกบีบเซลล์แฮดลีย์ & เปิดลมชั้นบน',
-    goalTh: 'เร่งอัตราหมุนโลกให้เซลล์แฮดลีย์หดแคบกว่า 25° พร้อมเปิดแสดงลมชั้นบนและเปลือกบรรยากาศ 3 มิติ',
-    hintTh: 'ลาก "อัตราการหมุนของโลก (Ω)" ไปที่ ≥ 1.6× แล้วเปิดสวิตช์ "ลมชั้นบน & กระแสลมกรด" กับ "เปลือกบรรยากาศ 3 มิติ" ในเมนูแสดงผล',
+    goalTh: 'เร่งอัตราหมุนโลกให้เซลล์แฮดลีย์หดแคบกว่า 25° พร้อมเปิดแสดงลมชั้นบนและเปลือกบรรยากาศ',
+    hintTh: 'ลาก "อัตราการหมุนของโลก (Ω)" ไปที่ ≥ 1.6× แล้วเปิดสวิตช์ "ลมชั้นบน & กระแสลมกรด" กับ "เปลือกบรรยากาศ" ในเมนูแสดงผล',
     solveExplanationTh: 'เมื่อโลกหมุนเร็วขึ้น แรงคอริออลิสเพิ่มขึ้น ทำให้ลมที่ไหลออกสู่ขั้วโลกเบี่ยงทิศเร็วขึ้น เซลล์แฮดลีย์จึงหดแคบลงต่ำกว่า 25° และกระแสลมกรดชั้นบนปรากฏชัดเจนขึ้น',
     startPatch: { omegaScale: 0, rotatingEarth: false, layers: { showUpperWinds3D: false, showAtmShell3D: false } },
     solvePatch: { omegaScale: 1.8, rotatingEarth: true, layers: { showUpperWinds3D: true, showAtmShell3D: true } }
@@ -189,7 +189,7 @@ export function evaluateMission(missionId, state = {}) {
     criteria = [
       { id: 'omega', labelTh: 'อัตราหมุน ≥ 1.6× (แฮดลีย์ < 25°)', passed: om >= 1.6 && b.latHadley < 25, valueTh: `${om.toFixed(1)}× (${b.latHadley.toFixed(1)}°)` },
       { id: 'upper', labelTh: 'เปิดแสดงลมชั้นบน & กระแสลมกรด', passed: hasUpper, valueTh: hasUpper ? 'เปิด' : 'ปิด' },
-      { id: 'shell', labelTh: 'เปิดเปลือกบรรยากาศ 3 มิติ', passed: hasShell, valueTh: hasShell ? 'เปิด' : 'ปิด' }
+      { id: 'shell', labelTh: 'เปิดเปลือกบรรยากาศ', passed: hasShell, valueTh: hasShell ? 'เปิด' : 'ปิด' }
     ];
   } else if (missionId === 'm6-july-dry-spell') {
     const mIdx = ((Number(state.monthIndex ?? 5) % 12) + 12) % 12;

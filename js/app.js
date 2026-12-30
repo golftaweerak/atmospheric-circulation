@@ -6,31 +6,31 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=55';
-import { getStationClimograph } from './core/climate-data.js?v=55';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=55';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=55';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=55';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=55';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=55';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=55';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=55';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=55';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=55';
-import { renderLiveCharts } from './render/charts.js?v=55';
-import { loadGeoData } from '../share/realworld/cartography-engine.js?v=11';
-import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=11';
-import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=11';
-import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=11';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=55';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=55';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=55';
-import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=11';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=56';
+import { getStationClimograph } from './core/climate-data.js?v=56';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=56';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=56';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=56';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=56';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=56';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=56';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=56';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=56';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=56';
+import { renderLiveCharts } from './render/charts.js?v=56';
+import { loadGeoData } from '../share/realworld/cartography-engine.js?v=12';
+import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=12';
+import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=12';
+import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=12';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=56';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=56';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=56';
+import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=12';
 import {
   renderOfflineStaticMath,
   renderOfflineMixedHtml,
   renderOfflineTexToHtml
-} from '../share/math-core.js?v=11';
+} from '../share/math-core.js?v=12';
 import {
   registerLabMissions,
   recordMissionComplete,
@@ -39,7 +39,7 @@ import {
   isMissionAssisted,
   recordSimInteract,
   bindSimInteractListeners
-} from '../share/sim-gamification.js?v=11';
+} from '../share/sim-gamification.js?v=12';
 
 import {
   parseSimBridgeParams,
@@ -47,7 +47,7 @@ import {
   stripEmbedParam,
   copyTextToClipboard,
   initBridgeMessenger
-} from '../share/sim-bridge.js?v=11';
+} from '../share/sim-bridge.js?v=12';
 
 const LAB_KEY = 'atmospheric-circulation';
 const AC_BRIDGE_SCHEMA = {
@@ -114,7 +114,7 @@ const SUB_VIEWS = {
     { key: '2B', label: 'ไอโซบาร์ & พายุหมุน' }
   ],
   mode3: [
-    { key: '3A', label: 'ลูกโลก 3 มิติ' },
+    { key: '3A', label: 'ลูกโลก' },
     { key: '3B', label: 'มรสุมเอเชีย & ไทย' }
   ],
   mode4: [
@@ -1325,7 +1325,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       `<div class="ac-quick-slider"><label for="${id}">${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><span class="ac-val" id="${id}Val">${readout}</span></div>`;
 
     const dualBtnRow = hasDualViewMode(state)
-      ? `<div class="ac-quick-row">${btn(!webglFallbackActive && state.viewMode !== 'diagram', 'data-q-view="3d"', '3 มิติ')}${btn(webglFallbackActive || state.viewMode === 'diagram', 'data-q-view="diagram"', 'Diagram 2 มิติ')}${(!webglFallbackActive && state.viewMode !== 'diagram') ? '<button type="button" class="ac-quick-btn" data-q-resetcam="1" aria-label="รีเซ็ตมุมกล้อง 3 มิติ" title="รีเซ็ตมุมกล้อง 3 มิติ">รีเซ็ตมุมกล้อง</button>' : ''}</div>`
+      ? `<div class="ac-quick-row">${btn(!webglFallbackActive && state.viewMode !== 'diagram', 'data-q-view="3d"', 'จำลอง')}${btn(webglFallbackActive || state.viewMode === 'diagram', 'data-q-view="diagram"', 'Diagram 2 มิติ')}${(!webglFallbackActive && state.viewMode !== 'diagram') ? '<button type="button" class="ac-quick-btn" data-q-resetcam="1" aria-label="รีเซ็ตมุมกล้อง" title="รีเซ็ตมุมกล้อง">รีเซ็ตมุมกล้อง</button>' : ''}</div>`
       : '';
     let html = '';
     if (sub === '1A') {

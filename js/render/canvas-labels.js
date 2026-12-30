@@ -11,7 +11,7 @@ import {
   drawCleanLabel as drawBaseCleanLabel,
   flushCleanLabels as flushBaseCleanLabels,
   measureStageHudAvoidRects
-} from '../../share/canvas-labels.js?v=11';
+} from '../../share/canvas-labels.js?v=12';
 
 export { measureCleanLabel, labelCollisionGuard, measureStageHudAvoidRects };
 
