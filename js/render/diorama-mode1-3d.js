@@ -38,7 +38,7 @@ import {
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=56';
+} from '../core/physics-radiation.js?v=57';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);

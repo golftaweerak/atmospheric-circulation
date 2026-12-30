@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=56';
-import { clamp } from '../core/physics-radiation.js?v=56';
+} from '../core/physics-ocean-enso.js?v=57';
+import { clamp } from '../core/physics-radiation.js?v=57';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=56';
+} from './canvas-labels.js?v=57';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=12';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=12';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=12';

@@ -739,6 +739,14 @@ html.dark .ac-dock-btn.is-primary {
   cursor: pointer;
 }
 
+.ac-field > label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+  line-height: 1.35;
+}
 .ac-select {
   width: 100%;
   min-height: 0;

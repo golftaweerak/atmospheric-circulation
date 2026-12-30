@@ -21,8 +21,8 @@ import {
   computeRadiationBudget,
   computeOrographicProfile,
   clamp
-} from '../core/physics-radiation.js?v=56';
-import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=56';
+} from '../core/physics-radiation.js?v=57';
+import { getLatitudeZones, KOPPEN_ZONES } from '../core/climate-data.js?v=57';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -33,11 +33,11 @@ import {
   drawTreeDetailed,
   drawLayeredBotanicalForest,
   drawSunDisc
-} from './canvas-labels.js?v=56';
-import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=56';
+} from './canvas-labels.js?v=57';
+import { GLOBE_CONTINENTS } from './mode3-circulation3d.js?v=57';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=12';
 import { renderOrographicDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=12';
-import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=56';
+import { renderAlbedoDiorama3D, renderAtmoColumnDiorama3D } from './diorama-mode1-3d.js?v=57';
 
 let lastBeamInsetHitBoxes = {
   mode: 'none',
