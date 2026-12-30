@@ -6,25 +6,25 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=54';
-import { getStationClimograph } from './core/climate-data.js?v=54';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=54';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=54';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=54';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=54';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=54';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=54';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=54';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=54';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=54';
-import { renderLiveCharts } from './render/charts.js?v=54';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=55';
+import { getStationClimograph } from './core/climate-data.js?v=55';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=55';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=55';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=55';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=55';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=55';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=55';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=55';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=55';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=55';
+import { renderLiveCharts } from './render/charts.js?v=55';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=11';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=11';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=11';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=11';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=54';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=54';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=54';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=55';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=55';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=55';
 import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=11';
 import {
   renderOfflineStaticMath,
@@ -41,7 +41,37 @@ import {
   bindSimInteractListeners
 } from '../share/sim-gamification.js?v=11';
 
+import {
+  parseSimBridgeParams,
+  buildQuizEmbedUrl,
+  stripEmbedParam,
+  copyTextToClipboard,
+  initBridgeMessenger
+} from '../share/sim-bridge.js?v=11';
+
 const LAB_KEY = 'atmospheric-circulation';
+const AC_BRIDGE_SCHEMA = {
+  validModes: ['mode1', 'mode2', 'mode3', 'mode4', 'charts'],
+  subMap: {
+    '1A': { mode: 'mode1', subKey: 'mode1SubView' }, '1B': { mode: 'mode1', subKey: 'mode1SubView' },
+    '1C': { mode: 'mode1', subKey: 'mode1SubView' }, '1D': { mode: 'mode1', subKey: 'mode1SubView' },
+    '2A': { mode: 'mode2', subKey: 'mode2SubView' }, '2B': { mode: 'mode2', subKey: 'mode2SubView' },
+    '3A': { mode: 'mode3', subKey: 'mode3SubView' }, '3B': { mode: 'mode3', subKey: 'mode3SubView' },
+    '4A': { mode: 'mode4', subKey: 'mode4SubView' }, '4B': { mode: 'mode4', subKey: 'mode4SubView' },
+    '4C': { mode: 'mode4', subKey: 'mode4SubView' }, '4D': { mode: 'mode4', subKey: 'mode4SubView' }
+  },
+  fields: [
+    { key: 'latDeg', stateKey: 'latDeg', type: 'number', min: -90, max: 90 },
+    { key: 'seasonMonth', stateKey: 'seasonMonth', type: 'number', min: 1, max: 12 },
+    { key: 'albedo', stateKey: 'albedo', type: 'number', min: 0.05, max: 0.85 },
+    { key: 'altitudeMode', stateKey: 'altitudeMode', type: 'enum', allowed: ['surface', 'geostrophic'] },
+    { key: 'pressureCenterType', stateKey: 'pressureCenterType', type: 'enum', allowed: ['L', 'H'] },
+    { key: 'frictionCoeff', stateKey: 'frictionCoeff', type: 'number', min: 0, max: 0.8 },
+    { key: 'ensoIndex', stateKey: 'ensoIndex', type: 'number', min: -2.5, max: 2.5 },
+    { key: 'monsoonSeason', stateKey: 'monsoonSeason', type: 'enum', allowed: ['sw', 'ne', 'transition'] },
+    { key: 'coriolisEnabled', stateKey: 'coriolisEnabled', type: 'bool' }
+  ]
+};
 
 const TIP_KEY = 'ac_tip_dismissed_v1';
 const MISSIONS_DONE_KEY = 'ac_missions_done_v1';
@@ -253,8 +283,11 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   let webglFallbackActive = Boolean(isWebGLContextLost());
 
   // Parse URL query parameters (?embed=1 defaults to Diagram 2D / 0 WebGL contexts)
+  const bridgeParsed = parseSimBridgeParams(window.location.search || '', AC_BRIDGE_SCHEMA);
   const urlParams = new URLSearchParams(window.location.search || '');
-  const isEmbedUrl = urlParams.get('embed') === '1' || document.documentElement.classList.contains('gg-embed-mode');
+  const isEmbedUrl = bridgeParsed.isEmbed || document.documentElement.classList.contains('gg-embed-mode');
+  if (bridgeParsed.isEmbed) document.documentElement.classList.add('gg-embed-mode');
+  Object.assign(state, bridgeParsed.patch);
   const urlView = (urlParams.get('view') || '').toLowerCase();
   if (urlView === '3d') {
     state.viewMode = '3d';
@@ -2669,9 +2702,48 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
   renderMissionList();
   renderSubViewBar();
   renderQuickBar();
+
+  function bindCopyQuizLinkButton(btnId, buildUrlFn) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      const url = buildUrlFn();
+      const ok = await copyTextToClipboard(url);
+      const span = btn.querySelector('span');
+      const prev = span ? span.textContent : '';
+      if (span) span.textContent = ok ? 'คัดลอกลิงก์แล้ว' : 'คัดลอกไม่สำเร็จ';
+      btn.setAttribute('data-copied', ok ? '1' : '0');
+      window.setTimeout(() => {
+        if (span) span.textContent = prev || 'คัดลอกลิงก์ฝังข้อสอบ';
+        btn.removeAttribute('data-copied');
+      }, 1800);
+    });
+  }
+  function updateEmbedOpenFullHref(btnId) {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    const isEmbed = document.documentElement.classList.contains('gg-embed-mode');
+    btn.hidden = !isEmbed;
+    if (isEmbed) btn.href = stripEmbedParam(window.location.href);
+  }
+
+  bindCopyQuizLinkButton('acCopyQuizLinkBtn', () => buildQuizEmbedUrl(window.location.href, { mode: state.activeMode, sub: state[`${state.activeMode}SubView`] || '', latDeg: state.latDeg, ensoIndex: state.ensoIndex, altitudeMode: state.altitudeMode, pressureCenterType: state.pressureCenterType }));
+  updateEmbedOpenFullHref('acEmbedOpenFullBtn');
+  const acBridge = initBridgeMessenger({
+    labSlug: LAB_KEY,
+    onTheme({ colorMode }) {
+      if (colorMode === 'light' || colorMode === 'dark') {
+        document.documentElement.setAttribute('data-color-mode', colorMode);
+        document.documentElement.classList.toggle('dark', colorMode === 'dark');
+        invalidateLayoutCache();
+        drawCurrent();
+      }
+    }
+  });
   if (state.activeMode !== 'mode1') switchMode(state.activeMode);
   setPlaying(false);
   drawCurrent();
+  acBridge.notifyReady(state.activeMode);
 
   loadGeoData()
     .then(() => {

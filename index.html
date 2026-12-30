@@ -11,10 +11,12 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=11">
-  <link rel="stylesheet" href="./styles/main.css?v=54">
+  <link rel="stylesheet" href="./styles/main.css?v=55">
+  <script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('gg-embed-mode');}catch(e){}</script>
 </head>
 
 <body class="ac-stage-view">
+  <a id="acEmbedOpenFullBtn" class="gg-embed-open-full" href="./" target="_blank" rel="noopener noreferrer" hidden><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg><span>เปิดเต็มจอ</span></a>
   <a href="#panelStage" class="gg-skip-link">ข้ามไปยังภาพจำลอง</a>
   <header class="app-header gg-topbar">
     <div class="gg-topbar-left">
@@ -128,7 +130,7 @@
     <div class="gg-aurora-surface">
       <div class="gg-aurora-glow" aria-hidden="true"></div>
       <div class="gg-sidebar-header">
-        <h2 class="gg-sidebar-title">ควบคุมการทดลอง</h2>
+        <h2 class="gg-sidebar-title"><svg class="gg-svg-icon gg-anim-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> ควบคุมการทดลอง</h2>
         <button type="button" id="ggSidebarCloseBtn" class="gg-icon-btn" aria-label="ปิดแผงควบคุม">
           <svg class="gg-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <path d="M18 6 6 18M6 6l12 12"></path>
@@ -675,7 +677,7 @@
             <span>สรุปกลไก</span>
           </button>
           <span class="ac-sep ac-split-btn" aria-hidden="true"></span>
-          <button type="button" class="ac-chip-btn ac-split-btn" id="acSplitBtn" aria-pressed="false" title="เปิดภาพจำลองคู่กราฟวิเคราะห์สด 50:50">
+          <button type="button" class="ac-chip-btn ac-split-btn" id="acSplitBtn" aria-pressed="false" title="เปิดภาพจำลองคู่กราฟวิเคราะห์ 50:50">
             <span>จอคู่ 50:50</span>
           </button>
         </div>
@@ -849,6 +851,7 @@
       <span>เมฆแถบ ITCZ &amp; ขั้วโลก</span>
       <input type="checkbox" id="popChkGlobeClouds3D" data-layer-sync="showGlobeClouds3D" checked>
     </label>
+    <button type="button" id="acCopyQuizLinkBtn" class="gg-copy-quiz-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg><span>คัดลอกลิงก์ฝังข้อสอบ</span></button>
   </div>
 
   <dialog id="guideDialog" class="ac-guide-dialog" aria-labelledby="guideDialogTitle">
@@ -862,7 +865,7 @@
       <li><strong>แท็บ 2 (ความกด &amp; ลม):</strong> สลับ ลมความร้อน, ลมทะเล–บก 3 มิติ, <strong>ลมหุบเขา–ภูเขา 3 มิติ (Valley/Mountain Breeze)</strong>, มรสุม และสนามเส้นไอโซบาร์ H/L (รองรับ PGF = CF และเทียบ 2 ซีกโลก)</li>
       <li><strong>แท็บ 3 (ลูกโลก 3 มิติ):</strong> การหมุนเวียนอากาศ 3 เซลล์เทียบโลกไม่หมุน (1 เซลล์) และแผนที่มรสุมเอเชีย–ไทย</li>
       <li><strong>แท็บ 4 (มหาสมุทร):</strong> กระแสน้ำไจร์โลก, น้ำผุด–น้ำจมชายฝั่ง, บล็อก 3 มิติเอลนีโญ–ลานีญา และ<strong>สายพานน้ำลึกมหาสมุทร (Thermohaline Circulation / AMOC)</strong></li>
-      <li><strong>จอคู่ 50:50 (จอใหญ่ ≥ 1024px):</strong> กดปุ่ม “จอคู่ 50:50” เพื่อดูภาพจำลองคู่กราฟวิเคราะห์สดพร้อมกัน</li>
+      <li><strong>จอคู่ 50:50 (จอใหญ่ ≥ 1024px):</strong> กดปุ่ม “จอคู่ 50:50” เพื่อดูภาพจำลองคู่กราฟวิเคราะห์พร้อมกัน</li>
     </ul>
     <form method="dialog" style="text-align:right;"><button type="submit" class="ac-chip-btn is-active" autofocus>เข้าใจแล้ว</button></form>
   </dialog>
@@ -871,7 +874,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=11';
-    import { initAtmosphericApp } from './js/app.js?v=54';
+    import { initAtmosphericApp } from './js/app.js?v=55';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

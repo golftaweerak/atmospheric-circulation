@@ -10,11 +10,11 @@ import {
   computeInsolationAtLatitude,
   computeSolarDeclinationDeg,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=54';
-import { getStationClimograph } from '../core/climate-data.js?v=54';
-import { computeWindForces } from '../core/physics-wind.js?v=54';
-import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=54';
-import { computeENSOState } from '../core/physics-ocean-enso.js?v=54';
+} from '../core/physics-radiation.js?v=55';
+import { getStationClimograph } from '../core/climate-data.js?v=55';
+import { computeWindForces } from '../core/physics-wind.js?v=55';
+import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=55';
+import { computeENSOState } from '../core/physics-ocean-enso.js?v=55';
 
 function setupHiDpiCanvas(canvas) {
   if (!canvas) return null;

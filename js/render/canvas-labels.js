@@ -9,10 +9,11 @@ import {
   measureCleanLabel,
   labelCollisionGuard,
   drawCleanLabel as drawBaseCleanLabel,
-  flushCleanLabels as flushBaseCleanLabels
+  flushCleanLabels as flushBaseCleanLabels,
+  measureStageHudAvoidRects
 } from '../../share/canvas-labels.js?v=11';
 
-export { measureCleanLabel, labelCollisionGuard };
+export { measureCleanLabel, labelCollisionGuard, measureStageHudAvoidRects };
 
 export function getDefaultLayerVisibility(viewportWidth = 1280, viewportHeight = 800) {
   const w = Number(viewportWidth) || 1280;
@@ -77,9 +78,11 @@ export function flushCleanLabels(ctx, queue, bounds, opts = {}) {
     ...item,
     ...measureCleanLabel(ctx, item.text, item.opts)
   }));
+  const hudAvoid = opts.avoidRects || (ctx?.canvas?.isConnected ? measureStageHudAvoidRects(ctx.canvas) : []);
   const placed = labelCollisionGuard(measured, bounds, {
     minGap: opts.minGap ?? 4,
     avoidCircles: opts.avoidCircles || [],
+    avoidRects: hudAvoid,
     dropSecondaryOnOverlap: Boolean(opts.dropSecondary)
   });
   for (const item of placed) {
