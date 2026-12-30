@@ -1842,17 +1842,22 @@ html.dark .ac-mission-card.is-done .ac-mission-status-icon {
 
 .ac-mission-hud-title-wrap {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ac-mission-hud-title-wrap strong {
   color: var(--accent);
   font-size: 0.8rem;
-  white-space: nowrap;
+  line-height: 1.35;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ac-mission-badge {

@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=46';
-import { clamp } from '../core/physics-radiation.js?v=46';
+} from '../core/physics-wind.js?v=47';
+import { clamp } from '../core/physics-radiation.js?v=47';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=46';
+} from './canvas-labels.js?v=47';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=10';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=10';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=46';
+} from './diorama-mode2-3d.js?v=47';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
@@ -735,7 +735,15 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     text: info.subMode === 'monsoon'
       ? `แผ่นดินเอเชีย/บก (${info.leftTempC.toFixed(0)}°C)`
       : `${info.leftLabelTh} (${info.leftTempC.toFixed(0)}°C)`,
-    opts: { tier: 'primary', fontSize: 10, priority: 1 }
+    opts: {
+      tier: 'primary',
+      fontSize: 10,
+      weight: '700',
+      color: isDark ? '#f8fafc' : '#0f172a',
+      haloColor: isDark ? 'rgba(6, 11, 25, 0.94)' : 'rgba(248, 250, 252, 0.94)',
+      haloWidth: 4.0,
+      priority: 1
+    }
   });
   labelQueue.push({
     sx: rightX,
@@ -743,7 +751,15 @@ function renderSubView2A(ctx, rect, state, dtSec, timeSec, layoutOpts, labelQueu
     text: info.subMode === 'monsoon'
       ? `มหาสมุทรอินเดีย/ทะเล (${info.rightTempC.toFixed(0)}°C)`
       : `${info.rightLabelTh} (${info.rightTempC.toFixed(0)}°C)`,
-    opts: { tier: 'primary', fontSize: 10, priority: 1 }
+    opts: {
+      tier: 'primary',
+      fontSize: 10,
+      weight: '700',
+      color: isDark ? '#f8fafc' : '#0f172a',
+      haloColor: isDark ? 'rgba(6, 11, 25, 0.94)' : 'rgba(248, 250, 252, 0.94)',
+      haloWidth: 4.0,
+      priority: 1
+    }
   });
 }
 

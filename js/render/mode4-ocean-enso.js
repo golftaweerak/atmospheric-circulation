@@ -17,8 +17,8 @@ import {
   computeWalkerGeometry,
   computeThermohalineState,
   THC_BELT_PATHS
-} from '../core/physics-ocean-enso.js?v=46';
-import { clamp } from '../core/physics-radiation.js?v=46';
+} from '../core/physics-ocean-enso.js?v=47';
+import { clamp } from '../core/physics-radiation.js?v=47';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -26,7 +26,7 @@ import {
   drawVolumetricCloud,
   drawWaveWaterBody,
   drawTreeDetailed
-} from './canvas-labels.js?v=46';
+} from './canvas-labels.js?v=47';
 import { drawWorldBasemap } from '../../share/realworld/cartography-engine.js?v=10';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=10';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=10';
@@ -340,13 +340,13 @@ function renderGyresGlobe3D(ctx, rect, state, dtSec, timeSec, labelQueue, layout
   const markers = [
     [-64, 34, 'กัลฟ์สตรีม', 'primary', 0, -6, 'center'],
     [142, 31, 'กุโรชิโอะ', 'primary', 0, -8, 'center'],
-    [158, 51, 'โอยาชิโอะ', 'secondary', 0, -8, 'center'],
+    [163, 52, 'โอยาชิโอะ', 'secondary', 0, -10, 'center'],
     [-82, -20, 'เปรู (เย็น)', 'secondary', 0, 0, 'center'],
     [-58, 55, 'แลบราดอร์', 'secondary', 0, 0, 'center'],
     [15, -60, 'แอนตาร์กติก (W→E)', 'primary', 0, 10, 'center'],
     [-160, -60, 'แอนตาร์กติก (W→E)', 'primary', 0, 10, 'center'],
     [-50, 46, 'แกรนด์แบงส์', 'primary', 0, -6, 'center'],
-    [162, 37, 'คุริล–กุโรชิโอะ', 'primary', 12, -8, 'left']
+    [166, 36, 'คุริล–กุโรชิโอะ', 'primary', 14, 4, 'left']
   ];
   for (const [lon, lat, txt, tier, dx, dy, align] of markers) {
     if (tier === 'secondary' && !showSec) continue;
@@ -780,11 +780,11 @@ function renderGyresMap(ctx, rect, state, dtSec, timeSec, labelQueue, layoutOpts
   const accLbl = mapPt(10, -56);
   labelQueue.push({ sx: gs.x, sy: gs.y, text: 'กัลฟ์สตรีม', opts: { tier: 'primary', fontSize: 9.0, priority: 2 } });
   labelQueue.push({ sx: kr.x, sy: kr.y - 8, text: 'กุโรชิโอะ', opts: { tier: 'primary', fontSize: 9.0, priority: 2 } });
-  labelQueue.push({ sx: oy0.x - 4, sy: oy0.y - 6, text: 'โอยาชิโอะ', opts: { tier: 'secondary', fontSize: 8.6, priority: 2 } });
+  labelQueue.push({ sx: oy0.x + 8, sy: oy0.y - 10, text: 'โอยาชิโอะ', opts: { tier: 'secondary', fontSize: 8.6, priority: 2 } });
   const kurilRight = oyMix.x > mx + mapW - 76;
   labelQueue.push({
-    sx: kurilRight ? oyMix.x - 8 : oyMix.x + 8,
-    sy: oyMix.y + 6,
+    sx: kurilRight ? oyMix.x - 10 : oyMix.x + 12,
+    sy: oyMix.y + 10,
     text: 'คุริล–กุโรชิโอะ',
     opts: { color: isDark ? '#fbbf24' : '#b45309', fontSize: 8.0, weight: '600', align: kurilRight ? 'right' : 'left', priority: 2 }
   });
