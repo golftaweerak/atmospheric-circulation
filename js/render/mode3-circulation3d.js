@@ -22,13 +22,13 @@ import {
   getAsiaMonsoonPressureCenters,
   computeMonsoonSeasonIndex,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=60';
-import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=60';
-import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=60';
+} from '../core/physics-circulation3d.js?v=61';
+import { MONTH_NAMES_TH, clamp } from '../core/physics-radiation.js?v=61';
+import { drawArrow2D, flushCleanLabels, getCleanLabelColors } from './canvas-labels.js?v=61';
 import { renderRealWorldGlobe } from '../../share/realworld/globe-engine.js?v=13';
 import { drawAsiaThailandBasemap } from '../../share/realworld/cartography-engine.js?v=13';
 import { StreamlineField2D, drawSphericalFlowStreamlines } from '../../share/realworld/flow-streamlines.js?v=13';
-import { renderAsiaMonsoonDiorama3D } from './diorama-mode3-3d.js?v=60';
+import { renderAsiaMonsoonDiorama3D } from './diorama-mode3-3d.js?v=61';
 
 const monsoonFlowField = new StreamlineField2D(1600, 5);
 
