@@ -10,11 +10,11 @@ import {
   computeInsolationAtLatitude,
   computeSolarDeclinationDeg,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=61';
-import { getStationClimograph } from '../core/climate-data.js?v=61';
-import { computeWindForces } from '../core/physics-wind.js?v=61';
-import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=61';
-import { computeENSOState } from '../core/physics-ocean-enso.js?v=61';
+} from '../core/physics-radiation.js?v=62';
+import { getStationClimograph } from '../core/climate-data.js?v=62';
+import { computeWindForces } from '../core/physics-wind.js?v=62';
+import { computeLatitudinalProfile } from '../core/physics-circulation3d.js?v=62';
+import { computeENSOState } from '../core/physics-ocean-enso.js?v=62';
 
 function setupHiDpiCanvas(canvas) {
   if (!canvas) return null;
@@ -69,7 +69,7 @@ export function drawInsolationChart(canvas, state, isDark) {
   const base = computeLatitudeInsolationProfile(2, 23.5, 5); // Equinox (dec = 0°)
   const cur = computeLatitudeInsolationProfile(state.monthIndex ?? 5, state.axialTiltDeg ?? 23.5, 5);
   const xOf = (lat) => padL + ((lat + 90) / 180) * pw;
-  const yOf = (val) => padT + ph - (Math.min(1400, Math.max(0, val)) / 1400) * ph;
+  const yOf = (val) => padT + ph - (Math.min(1580, Math.max(0, val)) / 1580) * ph;
 
   ctx.save();
   ctx.setLineDash([4, 4]);
@@ -126,7 +126,7 @@ export function drawClimographChart(canvas, stationId, isDark, activeMonthIdx = 
   const pw = w - padL - padR, ph = h - padT - padB;
   drawAxes(ctx, padL, padT, pw, ph, isDark);
 
-  const maxRain = 800;
+  const maxRain = Math.max(800, Math.ceil((Math.max(...st.months.map((m) => m.rainMm)) * 1.15) / 100) * 100);
   const bw = (pw / 12) * 0.62;
   st.months.forEach((m, i) => {
     const x = padL + (i + 0.5) * (pw / 12) - bw / 2;
@@ -232,7 +232,7 @@ export function drawWindProfileChart(canvas, state, isDark) {
     basePts.push({ lat, v: fb.windSpeedMs });
     curPts.push({ lat, v: fc.windSpeedMs });
   }
-  const maxSpd = peak <= 32 ? 40 : (peak <= 52 ? 60 : 80);
+  const maxSpd = Math.ceil((peak * 1.15) / 20) * 20;
   const xOf = (lat) => padL + ((lat + 60) / 120) * pw;
   const yOf = (spd) => padT + ph - (Math.min(maxSpd, Math.max(0, spd)) / maxSpd) * ph;
 

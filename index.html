@@ -11,7 +11,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=13">
-  <link rel="stylesheet" href="./styles/main.css?v=61">
+  <link rel="stylesheet" href="./styles/main.css?v=62">
   <script>try{if(new URLSearchParams(location.search).get('embed')==='1')document.documentElement.classList.add('gg-embed-mode');}catch(e){}</script>
 </head>
 
@@ -489,7 +489,7 @@
               <input type="range" id="slTradeWind" min="15" max="185" step="1" value="100">
             </div>
             <div class="ac-field">
-              <div class="ac-field-head"><label for="slOni">ดัชนี <button type="button" class="ac-term-chip" data-term="ONI">ONI</button> (°C)</label><span class="ac-val" id="slOniVal">0.0 °C</span></div>
+              <div class="ac-field-head"><span class="ac-field-label-group"><label for="slOni">ดัชนี (°C)</label><button type="button" class="ac-term-chip" data-term="ONI">ONI</button></span><span class="ac-val" id="slOniVal">0.0 °C</span></div>
               <input type="range" id="slOni" min="-2.5" max="2.5" step="0.1" value="0">
             </div>
             <div class="ac-seg">
@@ -516,7 +516,7 @@
           <div class="gg-rpg-card ac-card ac-subview-group" data-param-subview="4D" hidden>
             <h3 class="ac-card-title">สายพานน้ำลึกโลก (AMOC / THC)</h3>
             <div class="ac-field">
-              <div class="ac-field-head"><label for="slGreenlandMelt">น้ำจืดกรีนแลนด์ละลาย (<button type="button" class="ac-term-chip" data-term="Sv">Sv</button>)</label><span class="ac-val" id="slGreenlandMeltVal">0.00 Sv</span></div>
+              <div class="ac-field-head"><span class="ac-field-label-group"><label for="slGreenlandMelt">น้ำจืดกรีนแลนด์ละลาย</label><button type="button" class="ac-term-chip" data-term="Sv">Sv</button></span><span class="ac-val" id="slGreenlandMeltVal">0.00 Sv</span></div>
               <input type="range" id="slGreenlandMelt" min="0" max="0.45" step="0.01" value="0">
             </div>
             <div class="ac-field">
@@ -527,7 +527,7 @@
             <details class="ac-more-details ac-advanced-details" data-adv-subview="4D">
               <summary><span class="ac-adv-summary-label">+ ปัจจัยเพิ่มเติม (<span class="ac-adv-total">2</span>)</span><span class="ac-adv-badge" hidden></span></summary>
               <div class="ac-field">
-                <div class="ac-field-head"><label for="slThcSal">ความเค็มพื้นฐาน (<button type="button" class="ac-term-chip" data-term="psu">psu</button>)</label><span class="ac-val" id="slThcSalVal">35.2 psu</span></div>
+                <div class="ac-field-head"><span class="ac-field-label-group"><label for="slThcSal">ความเค็มอ้างอิง</label><button type="button" class="ac-term-chip" data-term="psu">psu</button></span><span class="ac-val" id="slThcSalVal">35.2 psu</span></div>
                 <input type="range" id="slThcSal" min="33.0" max="36.8" step="0.1" value="35.2">
               </div>
               <label class="ac-switch-row" for="chkSpinThcGlobe">
@@ -751,7 +751,7 @@
 
     <section id="panelCharts" class="ac-tab-panel ac-charts-panel" role="tabpanel" hidden>
       <div class="ac-charts-header">
-        <h2>กราฟวิเคราะห์ข้อมูล (เส้นประ = ค่าอ้างอิงพื้นฐาน)</h2>
+        <h2>กราฟวิเคราะห์ข้อมูล (เส้นประ = สภาวะอ้างอิงมาตรฐาน)</h2>
         <p>อัปเดตทันทีตามตัวแปรที่ปรับในแผงควบคุมทั้ง 4 โหมด</p>
         <button type="button" id="acChartsSheetBtn" class="ac-charts-sheet-btn">ปรับตัวแปร &amp; เลือกสถานีกราฟ</button>
       </div>
@@ -759,7 +759,7 @@
         <article class="ac-chart-card">
           <h2>ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)</h2>
           <div class="ac-chart-formula" data-latex="I_{\mathrm{noon}} = I_0 \cos(\phi - \delta)">I<sub>noon</sub> = I<sub>0</sub> cos(φ − δ)</div>
-          <p>เส้นเขียว = เดือนปัจจุบัน • เส้นประ = วันวิษุวัต (เดคลิเนชัน 0°)</p>
+          <p class="ac-chart-legend"><span class="ac-sw" style="background:#059669"></span><span>เดือนปัจจุบัน</span><span class="ac-sw ac-sw-dash"></span><span>วันวิษุวัต (δ = 0°)</span><span class="ac-sw" style="background:#d97706"></span><span>ละติจูดสำรวจ</span></p>
           <canvas id="acChartInsolation" class="ac-chart-canvas" role="img" aria-label="ความเข้มรังสีดวงอาทิตย์ตามละติจูด (W/m²)"></canvas>
         </article>
         <article class="ac-chart-card">
@@ -768,7 +768,7 @@
             <button type="button" class="ac-term-btn" id="acClimoATermBtn" data-term="Aw" aria-label="คำอธิบายรหัสภูมิอากาศสถานี 1">?</button>
           </div>
           <div class="ac-chart-formula" data-latex="\mathrm{Af}:\ P_{\min} \ge 60\ \mathrm{mm},\quad \mathrm{Am/Aw}:\ 100 - \frac{P_{\mathrm{yr}}}{25}">Af: P<sub>min</sub> ≥ 60 mm, Am/Aw: 100 − P<sub>yr</sub>/25</div>
-          <p>แท่งฟ้า = ฝน (mm) • เส้นส้ม = อุณหภูมิ (°C) • เส้นประ 60 mm</p>
+          <p class="ac-chart-legend"><span class="ac-sw" style="background:#0284c7"></span><span>ฝน (mm)</span><span class="ac-sw" style="background:#b45309"></span><span>อุณหภูมิ (°C)</span><span class="ac-sw ac-sw-dash"></span><span>เกณฑ์ 60 mm</span></p>
           <canvas id="acChartClimoA" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: เชียงใหม่ (Aw)"></canvas>
         </article>
         <article class="ac-chart-card">
@@ -777,25 +777,25 @@
             <button type="button" class="ac-term-btn" id="acClimoBTermBtn" data-term="Af" aria-label="คำอธิบายรหัสภูมิอากาศสถานี 2">?</button>
           </div>
           <div class="ac-chart-formula" data-latex="\mathrm{Af}:\ P_{\min} \ge 60\ \mathrm{mm},\quad \mathrm{Am/Aw}:\ 100 - \frac{P_{\mathrm{yr}}}{25}">Af: P<sub>min</sub> ≥ 60 mm, Am/Aw: 100 − P<sub>yr</sub>/25</div>
-          <p id="acClimoBSub">ฝนชุกตลอดปี (มรสุม NE ผ่านอ่าวไทยตกหนัก พ.ย.–ธ.ค.)</p>
+          <p id="acClimoBSub" class="ac-chart-legend"><span class="ac-sw" style="background:#0284c7"></span><span>ฝน (mm)</span><span class="ac-sw" style="background:#b45309"></span><span>อุณหภูมิ (°C)</span><span class="ac-sw ac-sw-dash"></span><span>เกณฑ์ 60 mm</span></p>
           <canvas id="acChartClimoB" class="ac-chart-canvas" role="img" aria-label="แผนภูมิภูมิอากาศ: นครศรีธรรมราช (Af)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)</h2>
           <div class="ac-chart-formula" data-latex="P(z) = P_0 e^{-z/H}\quad (H \approx 7.6\ \mathrm{km})">P(z) = P<sub>0</sub> e<sup>−z/H</sup> (H ≈ 7.6 km)</div>
-          <p>เมโซพอสอยู่ที่ 80–85 km • เส้นประสีเหลืองคือโฮโมพอส / เทอร์โบพอส (~90 km)</p>
+          <p class="ac-chart-legend"><span class="ac-sw" style="background:#e11d48"></span><span>โปรไฟล์ T(z)</span><span class="ac-sw" style="background:#059669"></span><span>จุดสำรวจ</span><span class="ac-sw ac-sw-dash"></span><span>โฮโมพอส ~90 km</span></p>
           <canvas id="acChartAtmosphere" class="ac-chart-canvas" role="img" aria-label="โปรไฟล์อุณหภูมิบรรยากาศ (0–120 km)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>ความเร็วลมตามละติจูด (m/s)</h2>
           <div class="ac-chart-formula" data-latex="v_g = \frac{1}{\rho |2\Omega\sin\phi|}\frac{|\Delta P|}{\Delta n}\quad (|\phi| \ge 5^\circ)">v<sub>g</sub> = (1 / (ρ|2Ω sinφ|)) |ΔP/Δn|</div>
-          <p>เส้นเขียว = สภาวะปัจจุบัน • เส้นประ = ลมระดับบนไร้แรงเสียดทาน • แถบเหลือง = ±5°</p>
+          <p class="ac-chart-legend"><span class="ac-sw" style="background:#059669"></span><span>สภาวะปัจจุบัน</span><span class="ac-sw ac-sw-dash"></span><span>PGF = CF (kf=0)</span><span class="ac-sw" style="background:#d97706"></span><span>แถบ ±5°</span></p>
           <canvas id="acChartWind" class="ac-chart-canvas" role="img" aria-label="ความเร็วลมตามละติจูด (m/s)"></canvas>
         </article>
         <article class="ac-chart-card">
           <h2>ความกดอากาศผิวพื้นตามละติจูด (hPa)</h2>
           <div class="ac-chart-formula" data-latex="f = 2\Omega\sin\phi \implies L(0^\circ,60^\circ),\ H(30^\circ,90^\circ)">f = 2Ω sinφ ⇒ L(0°,60°), H(30°,90°)</div>
-          <p id="acCircChartSub">เส้นน้ำเงิน = 3 เซลล์ • เส้นประ = โลกไม่หมุน (1 เซลล์)</p>
+          <p id="acCircChartSub" class="ac-chart-legend"><span class="ac-sw" style="background:#2563eb"></span><span>3 เซลล์ (หมุน)</span><span class="ac-sw ac-sw-dash"></span><span>1 เซลล์ (ไม่หมุน)</span><span class="ac-sw" style="background:#059669"></span><span>แนวฝน</span></p>
           <canvas id="acChartCirculation" class="ac-chart-canvas" role="img" aria-label="ความกดอากาศผิวพื้นตามละติจูด (hPa)"></canvas>
         </article>
         <article class="ac-chart-card">
@@ -804,7 +804,7 @@
             <button type="button" class="ac-term-btn" data-term="ONI" aria-label="คำอธิบายดัชนี ONI">?</button>
           </div>
           <div class="ac-chart-formula" data-latex="\Delta z_{\mathrm{th}} = z_{\mathrm{W}} - z_{\mathrm{E}}\quad (\mathrm{ONI})">Δz<sub>th</sub> = z<sub>W</sub> − z<sub>E</sub> (ONI)</div>
-          <p>เส้นส้ม = ONI ปัจจุบัน • เส้นประ = สภาวะปกติ (Neutral)</p>
+          <p class="ac-chart-legend"><span class="ac-sw" style="background:#b45309"></span><span>ONI ปัจจุบัน</span><span class="ac-sw ac-sw-dash"></span><span>สภาวะปกติ (Neutral)</span></p>
           <canvas id="acChartENSO" class="ac-chart-canvas" role="img" aria-label="ความลึกเทอร์โมไคลน์แปซิฟิก (120°E → 80°W)"></canvas>
         </article>
       </div>
@@ -875,7 +875,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=13';
-    import { initAtmosphericApp } from './js/app.js?v=61';
+    import { initAtmosphericApp } from './js/app.js?v=62';
     initAtmosphericApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

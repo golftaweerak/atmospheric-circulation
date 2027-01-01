@@ -12,10 +12,10 @@ import {
   getAtmosphereLayerAt,
   computeRadiationBudget,
   computeOrographicProfile
-} from './physics-radiation.js?v=61';
-import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=61';
-import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=61';
-import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=61';
+} from './physics-radiation.js?v=62';
+import { computeThermalCirculation, computeWindForces } from './physics-wind.js?v=62';
+import { computeITCZLatitude, getCellBoundaries, getAsiaMonsoonPressureCenters } from './physics-circulation3d.js?v=62';
+import { computeEkmanTransport, computeENSOState, computeThermohalineState } from './physics-ocean-enso.js?v=62';
 
 export const GLOSSARY_TERMS = {
   ONI: {
@@ -45,7 +45,8 @@ export const GLOSSARY_TERMS = {
   ITCZ: {
     term: 'ITCZ',
     titleTh: 'ร่องความกดอากาศต่ำศูนย์สูตร (ร่องมรสุม)',
-    descTh: 'แนวที่ลมค้าจากซีกโลกเหนือและซีกโลกใต้พัดมาบรรจบกัน เกิดการยกตัวของอากาศร้อนชื้น ก่อเมฆฝนชุกและเลื่อนขึ้น–ลงตามฤดูกาล'
+    descTh: 'แนวที่ลมค้าจากซีกโลกเหนือและซีกโลกใต้พัดมาบรรจบกัน เกิดการยกตัวของอากาศร้อนชื้น ก่อเมฆฝนชุกและเลื่อนขึ้น–ลงตามฤดูกาล',
+    formulaLatex: '\\mathrm{ITCZ}:\\ \\vec{v}_{\\mathrm{NE}} + \\vec{v}_{\\mathrm{SE}} \\to w > 0'
   },
   Aw: {
     term: 'Aw',
@@ -129,7 +130,7 @@ export function computeDynamicMechanismSummary(state = {}) {
     const snowMsg = oro.summitTempC <= 0 ? ' (มีหิมะ)' : '';
     return {
       titleTh: `ภูเขากั้นลม ${oro.mountainHeightKm.toFixed(1)} km & เงาฝน`,
-      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg} • ลม ${oro.windSpeedMs} m/s เร่งฟลักซ์ความชื้นและอัตราฝน (${oro.rainRateMmHr.toFixed(1)} mm/h) โดยไม่เปลี่ยน Γd 9.8 / Γm 5.5 °C/km`,
+      bodyTh: `${oro.hasCloud ? `ควบแน่น LCL ${oro.lclKm.toFixed(1)} km • ` : 'ยังไม่ควบแน่น • '}ยอดเขา ${oro.summitTempC.toFixed(1)}°C${snowMsg} • ${leeMsg} • ลม ${oro.windSpeedMs} m/s เร่งฟลักซ์ความชื้นและอัตราฝน (${oro.rainRateMmHr.toFixed(1)} mm/h) โดยไม่เปลี่ยน $Γ_d$ 9.8 / $Γ_m$ 5.5 °C/km`,
       formulaLatex: '\\Gamma_d = 9.8,\\ \\Gamma_m = 5.5\\ ^\\circ\\mathrm{C/km}'
     };
   }
@@ -329,7 +330,7 @@ export function computeDynamicMechanismSummary(state = {}) {
 
   return {
     titleTh: 'กราฟวิเคราะห์ข้อมูล',
-    bodyTh: 'เส้นประสีเทาแสดงค่าอ้างอิงพื้นฐาน เทียบกับเส้นสีทึบซึ่งอัปเดตตามตัวแปรที่ปรับในทุกโหมด'
+    bodyTh: 'เส้นประสีเทาแสดงสภาวะอ้างอิงมาตรฐาน เทียบกับเส้นสีทึบซึ่งอัปเดตตามตัวแปรที่ปรับในทุกโหมด'
   };
 }
 

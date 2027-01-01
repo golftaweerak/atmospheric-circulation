@@ -625,8 +625,8 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(html.includes('hidden data-disable-night-vision="true"'));
   assert.ok(/\/share\/aurora-shell\.css\?v=13/.test(html));
   assert.ok(/\/share\/aurora-sidebar\.js\?v=13/.test(html));
-  assert.ok(html.includes('./styles/main.css?v=61'));
-  assert.ok(html.includes('./js/app.js?v=61'));
+  assert.ok(html.includes('./styles/main.css?v=62'));
+  assert.ok(html.includes('./js/app.js?v=62'));
   assert.ok(html.includes('class="gg-skip-link"'));
   assert.ok(html.includes('class="gg-sr-only"'));
   assert.ok(html.includes('aria-labelledby="guideDialogTitle"') && html.includes('id="guideDialogTitle"'));
@@ -710,7 +710,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 20);
 
   const sw = readText('sw.js');
-  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v61'"));
+  assert.ok(sw.includes("CACHE_NAME = 'atmospheric-circulation-v62'"));
   assert.ok(sw.includes('matchCurrentCache(') && sw.includes('isCacheable('));
   assert.equal(sw.includes('caches.match('), false, 'sw.js must not call global caches.match()');
   assert.ok(sw.includes('event.waitUntil(') && sw.includes('self.clients.claim()'));
@@ -746,7 +746,7 @@ test('Zero-Idle-GPU, v19 cache-busting, clean labels, variable lab, 3D shell, an
         for (const m of txt.matchAll(/from\s+['"]([^'"]+\.js\?v=(\d+))['"]/g)) {
           if (m[1].includes('/share/')) {
             if (m[2] !== '13') staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
-          } else if (m[2] !== '61') {
+          } else if (m[2] !== '62') {
             staleRefs.push(`${path.relative(ROOT_DIR, full)}:${m[1]}`);
           }
         }
@@ -1433,13 +1433,13 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
 
   // 3. SW precache, HTML reset button, and app.js full 12-subview dual-mode wiring
   const swSrc = readText('sw.js');
-  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v61'"));
+  assert.ok(swSrc.includes("CACHE_NAME = 'atmospheric-circulation-v62'"));
   for (const modName of newMods) {
     assert.ok(swSrc.includes(`./js/render/${modName}`), `sw.js must precache ${modName}`);
   }
   const html = readText('index.html');
   assert.ok(html.includes('id="btnResetCamActive"'), 'index.html must include #btnResetCamActive inside #acViewModeBar');
-  assert.ok(html.includes('./styles/main.css?v=61') && html.includes('./js/app.js?v=61'), 'index.html must use clean single ?v=51');
+  assert.ok(html.includes('./styles/main.css?v=62') && html.includes('./js/app.js?v=62'), 'index.html must use clean single ?v=62');
   const appSrc = readText('js/app.js');
   assert.ok(appSrc.includes('disposeMode1Dioramas3D()') && appSrc.includes('disposeMode2Dioramas3D()') && appSrc.includes('disposeMode3Dioramas3D()'), 'app.js must dispose all 3 new diorama engines on pagehide');
   assert.ok(/function hasDualViewMode[\s\S]{0,180}mode1[\s\S]{0,60}mode2[\s\S]{0,60}mode3[\s\S]{0,60}mode4/.test(appSrc), 'hasDualViewMode must cover all 4 modes (12 subviews)');
@@ -1454,8 +1454,8 @@ test('Phase 2: 100% 3D/Diagram dual-view parity across all 12 subviews (1A–4D)
   assert.ok(valleyBlock.includes('return;'), '2A valley Diagram 2D branch must end with return; to prevent fallthrough');
 
   // 5. v43 2B 3D Vector Parity, Razor-Sleek Arrow Proportions, Zero Pipe Arrows & Isobar Gradient Lock
-  const { computeIsobar3DVectors, evalIsobar3DPressureHpa, SLIM_VECTOR_SPEC } = await import('../js/render/diorama-mode2-3d.js?v=61');
-  const { SLIM_VECTOR_SPEC_1B } = await import('../js/render/diorama-mode1-3d.js?v=61');
+  const { computeIsobar3DVectors, evalIsobar3DPressureHpa, SLIM_VECTOR_SPEC } = await import('../js/render/diorama-mode2-3d.js?v=62');
+  const { SLIM_VECTOR_SPEC_1B } = await import('../js/render/diorama-mode1-3d.js?v=62');
   assert.ok(SLIM_VECTOR_SPEC.shaftRadius <= 0.020 && (SLIM_VECTOR_SPEC.headLength / SLIM_VECTOR_SPEC.headRadius) >= 3.0);
   assert.ok(SLIM_VECTOR_SPEC_1B.shaftRadius <= 0.020 && (SLIM_VECTOR_SPEC_1B.headLength / SLIM_VECTOR_SPEC_1B.headRadius) >= 3.0);
   for (const modName of ['diorama-mode1-3d.js', 'diorama-mode2-3d.js', 'diorama-mode3-3d.js']) {
@@ -1585,3 +1585,39 @@ test('Mode 1A system orbit: solar declination invariance & exact 3D projector sy
   }
 });
 
+
+
+// =========================================================================
+// WAVE 3 (v62) REGRESSION & GATE 28 PARITY TESTS
+// =========================================================================
+test('Wave 3 (v62): syncRangeSliderFills wired in quick-bar & zero nested buttons inside labels', () => {
+  const app = fs.readFileSync(path.join(ROOT_DIR, 'js', 'app.js'), 'utf8');
+  assert.ok(app.includes('syncRangeSliderFills'), 'app.js must import syncRangeSliderFills');
+  assert.ok(app.includes('syncRangeSliderFills(quickBar)'), 'renderQuickBar must invoke syncRangeSliderFills(quickBar)');
+
+  const html = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
+  assert.equal(/<label\b[^>]*>(?:(?!<\/label>)[\s\S])*?<button\b/i.test(html), false, 'No <button> may be nested inside <label>');
+  assert.equal(html.includes('ความเค็มพื้นฐาน'), false, 'Forbidden tier word พื้นฐาน must be removed');
+  assert.equal(html.includes('ค่าอ้างอิงพื้นฐาน'), false, 'Forbidden tier word พื้นฐาน must be removed');
+});
+
+test('Wave 3 (v62): Gate 4 mission evaluator returns completed alongside isComplete', () => {
+  const mSrc = fs.readFileSync(path.join(ROOT_DIR, 'js', 'core', 'missions.js'), 'utf8');
+  assert.ok(mSrc.includes('completed: isComplete'), 'evaluateMission must return completed alongside isComplete');
+});
+
+test('Wave 3 (v62): All glossary entries include formulaLatex & 3D ribbons + SW hardening', () => {
+  const scSrc = fs.readFileSync(path.join(ROOT_DIR, 'js', 'core', 'scenarios.js'), 'utf8');
+  assert.ok(scSrc.includes('formulaLatex'), 'GLOSSARY_TERMS must include formulaLatex');
+  assert.equal(scSrc.includes('ค่าอ้างอิงพื้นฐาน'), false);
+
+  for (const fname of ['diorama-mode1-3d.js', 'diorama-mode2-3d.js', 'diorama-mode3-3d.js']) {
+    const src = fs.readFileSync(path.join(ROOT_DIR, 'js', 'render', fname), 'utf8');
+    assert.ok(src.includes('createOrbitRibbon3D'), `${fname} must use createOrbitRibbon3D`);
+  }
+
+  const sw = fs.readFileSync(path.join(ROOT_DIR, 'sw.js'), 'utf8');
+  assert.ok(sw.includes('trajectory-ribbons-3d.js'), 'sw.js must precache trajectory-ribbons-3d.js');
+  assert.ok(sw.includes('DEFERRED_WARM_URLS'), 'sw.js must defer large TopoJSON warm-cache');
+  assert.ok((sw.match(/Response\.error\(\)/g) || []).length >= 3, 'sw.js must return Response.error() fallback on every fetch branch');
+});

@@ -35,11 +35,12 @@ import {
   createInstancedForest
 } from '../../share/realworld/diorama-core.js?v=13';
 import { getGeoData } from '../../share/realworld/cartography-engine.js?v=13';
+import { createOrbitRibbon3D, updateOrbitRibbon3D } from '../../share/realworld/trajectory-ribbons-3d.js?v=13';
 import {
   computeAsiaMonsoonTroughLat,
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=61';
+} from '../core/physics-circulation3d.js?v=62';
 
 const LON_MIN = 65;
 const LON_MAX = 125;
@@ -328,10 +329,8 @@ function initAsiaScene() {
   // Under-shaded ITCZ Cloud Trough Band + Golden Dashed Trough Line
   const itczClouds = buildUnderShadedCloudBand(16);
   scene.add(itczClouds.group);
-  const itczLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(Array.from({ length: 17 }, () => new THREE.Vector3())),
-    new THREE.LineDashedMaterial({ color: 0xd97706, dashSize: 0.16, gapSize: 0.10, transparent: true, opacity: 0.96 })
-  );
+  const itczLine = createOrbitRibbon3D(THREE, { maxPoints: 17, width: 0.055, color: 0xfbbf24, opacity: 0.92, closed: false });
+  itczLine.userData.ptsCache = Array.from({ length: 17 }, () => ({ x: 0, y: 0, z: 0 }));
   scene.add(itczLine);
 
   // Rain Veil Sprites (SW Andaman vs NE Southern Gulf)
@@ -447,17 +446,20 @@ export function renderAsiaMonsoonDiorama3D(ctx, rect, mData = {}, cameraOpts = {
 
   const key = `${monthIdx}:${Math.round(mStr * 10)}:${isDark}`;
   if (key !== s.lastKey) {
-    const itczPos = s.itczLine.geometry.attributes.position.array;
+    const itczPts = s.itczLine.userData.ptsCache;
     for (let i = 0; i <= 16; i += 1) {
       const lon = lerp(67, 123, i / 16);
       const lat = clamp(computeAsiaMonsoonTroughLat(lon, monthIdx), LAT_MIN + 2, LAT_MAX - 2);
       const [ix, iz] = lonLatToXZ(lon, lat);
       const hy = Math.max(0.06, s.heightFn(ix, iz));
-      itczPos[i * 3] = ix; itczPos[i * 3 + 1] = hy + 0.14; itczPos[i * 3 + 2] = iz;
+      itczPts[i].x = ix; itczPts[i].y = hy + 0.14; itczPts[i].z = iz;
     }
-    s.itczLine.geometry.attributes.position.needsUpdate = true;
-    s.itczLine.computeLineDistances();
-    s.itczLine.material.color.setHex(isDark ? 0xfbbf24 : 0xb45309);
+    updateOrbitRibbon3D(s.itczLine, itczPts, {
+      cameraPos: s.camera?.position,
+      width: 0.055,
+      color: isDark ? 0xfbbf24 : 0xb45309,
+      opacity: 0.92
+    });
 
     const nC = s.itczClouds.topSprites.length;
     for (let i = 0; i < nC; i += 1) {

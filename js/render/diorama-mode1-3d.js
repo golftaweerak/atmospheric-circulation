@@ -35,10 +35,11 @@ import {
   createInstancedForest,
   estimateTerrainSlope
 } from '../../share/realworld/diorama-core.js?v=13';
+import { createOrbitRibbon3D, updateOrbitRibbon3D } from '../../share/realworld/trajectory-ribbons-3d.js?v=13';
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=61';
+} from '../core/physics-radiation.js?v=62';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);
@@ -653,11 +654,8 @@ function initAtmoColScene() {
     new THREE.Vector3(COL_CX - colW * 0.52, yOfKm3D(HOMOSPHERE_TOP_KM), colD * 0.52),
     new THREE.Vector3(COL_CX - colW * 0.52, yOfKm3D(HOMOSPHERE_TOP_KM), -colD * 0.52)
   ];
-  const homoRing = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints(homoPts),
-    new THREE.LineDashedMaterial({ color: 0xd97706, dashSize: 0.10, gapSize: 0.06, transparent: true, opacity: 0.94 })
-  );
-  homoRing.computeLineDistances();
+  const homoRing = createOrbitRibbon3D(THREE, { maxPoints: 8, width: 0.022, color: 0xd97706, opacity: 0.92, closed: true });
+  updateOrbitRibbon3D(homoRing, homoPts, { width: 0.022, color: 0xd97706, opacity: 0.92, closed: true });
   scene.add(homoRing);
 
   // Under-shaded flat-topped troposphere clouds capped at live tropopause

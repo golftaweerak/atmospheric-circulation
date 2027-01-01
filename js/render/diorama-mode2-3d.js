@@ -38,6 +38,8 @@ import {
   estimateTerrainSlope
 } from '../../share/realworld/diorama-core.js?v=13';
 
+import { createOrbitRibbon3D, updateOrbitRibbon3D } from '../../share/realworld/trajectory-ribbons-3d.js?v=13';
+
 export const SLIM_VECTOR_SPEC = Object.freeze({
   shaftRadius: 0.013,
   headRadius: 0.038,
@@ -787,13 +789,10 @@ function buildBasinRig() {
   const contourGroup = new THREE.Group();
   const contourLines = [];
   for (let i = 0; i < 4; i += 1) {
-    const pts = Array.from({ length: 61 }, () => new THREE.Vector3(0, 0.2, 0));
-    const line = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.88 })
-    );
-    contourGroup.add(line);
-    contourLines.push(line);
+    const ribbon = createOrbitRibbon3D(THREE, { maxPoints: 61, width: 0.022, color: 0xe2e8f0, opacity: 0.88, closed: false });
+    ribbon.userData.ptsCache = Array.from({ length: 61 }, () => ({ x: 0, y: 0.2, z: 0 }));
+    contourGroup.add(ribbon);
+    contourLines.push(ribbon);
   }
   group.add(contourGroup);
 
@@ -905,16 +904,20 @@ function updateBasinRig(rig, fs, opts, timeSec, atmo, rect, camera) {
     if (opts.showIso) {
       for (let ci = 0; ci < rig.contourLines.length; ci += 1) {
         const line = rig.contourLines[ci];
-        const lPos = line.geometry.attributes.position.array;
-        const nSeg = lPos.length / 3 - 1;
+        const pts = line.userData.ptsCache;
+        const nSeg = pts.length - 1;
         for (let k = 0; k <= nSeg; k += 1) {
           let x = 0; let z = 0;
           if (isStraight) { x = lerp(-1.15, 1.15, ci / 3); z = lerp(-1.54, 1.54, k / nSeg); }
           else { const rr = 0.36 + ci * 0.35; const ang = (k / nSeg) * Math.PI * 2; x = Math.cos(ang) * rr; z = Math.sin(ang) * rr; }
-          lPos[k * 3] = x; lPos[k * 3 + 1] = evalPressureSurfaceY(x, z, fs) + 0.014; lPos[k * 3 + 2] = z;
+          pts[k].x = x; pts[k].y = evalPressureSurfaceY(x, z, fs) + 0.014; pts[k].z = z;
         }
-        line.geometry.attributes.position.needsUpdate = true;
-        line.material.color.setHex(opts.isDark ? 0xe2e8f0 : 0x0f172a);
+        updateOrbitRibbon3D(line, pts, {
+          width: 0.022,
+          color: opts.isDark ? 0xe2e8f0 : 0x0f172a,
+          opacity: 0.86,
+          closed: !isStraight
+        });
       }
     }
 

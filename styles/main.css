@@ -1466,6 +1466,48 @@ html[data-color-mode="dark"] .ac-term-popover {
   line-height: 1.68;
 }
 
+.ac-field-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.ac-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.32rem 0.68rem;
+  margin: 0.3rem 0 0.4rem;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.ac-chart-legend > span {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ac-sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: -0.35rem;
+}
+
+.ac-sw-dash {
+  width: 14px;
+  height: 0;
+  border-top: 2px dashed #475569;
+  border-radius: 0;
+}
+
+html.dark .ac-sw-dash,
+html[data-color-mode="dark"] .ac-sw-dash {
+  border-top-color: #cbd5e1;
+}
+
 .ac-mission-explain {
   margin: 0.4rem 0 0;
   padding: 0.38rem 0.54rem;

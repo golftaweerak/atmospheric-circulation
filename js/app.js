@@ -6,25 +6,26 @@
  * 4A 3D Ekman Spiral, 4B ENSO Zero-Warp Walker, Zero-Idle-GPU on-demand rAF.
  */
 
-import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=61';
-import { getStationClimograph } from './core/climate-data.js?v=61';
-import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=61';
-import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=61';
-import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=61';
-import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=61';
-import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=61';
-import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=61';
-import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=61';
-import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=61';
-import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=61';
-import { renderLiveCharts } from './render/charts.js?v=61';
+import { MONTH_NAMES_TH, SURFACE_ALBEDO_CATALOG } from './core/physics-radiation.js?v=62';
+import { getStationClimograph } from './core/climate-data.js?v=62';
+import { computeWindForces, radiusKmToCurvaturePct, curvaturePctToRadiusKm } from './core/physics-wind.js?v=62';
+import { computeENSOState, oniToTradeWindPct, coupleBjerknesENSO, describeEkmanWindTh, computeThermohalineState } from './core/physics-ocean-enso.js?v=62';
+import { DISCOVERY_SCENARIOS, GLOSSARY_TERMS, computeDynamicMechanismSummary, getActiveParamSubview } from './core/scenarios.js?v=62';
+import { LAB_MISSIONS, evaluateMission, canUnlockMissionSolve } from './core/missions.js?v=62';
+import { drawStaticBackdrop, getDefaultLayerVisibility, resetCanvasOverlayRects } from './render/canvas-labels.js?v=62';
+import { renderMode1Radiation, getLastBeamInsetHitBoxes } from './render/mode1-radiation.js?v=62';
+import { renderMode2PressureWind } from './render/mode2-pressure-wind.js?v=62';
+import { renderMode3Circulation3D } from './render/mode3-circulation3d.js?v=62';
+import { renderMode4OceanEnso } from './render/mode4-ocean-enso.js?v=62';
+import { renderLiveCharts } from './render/charts.js?v=62';
+import { syncRangeSliderFills } from '../share/aurora-sidebar.js?v=13';
 import { loadGeoData } from '../share/realworld/cartography-engine.js?v=13';
 import { disposeGlobeEngine } from '../share/realworld/globe-engine.js?v=13';
 import { disposeOceanDioramaEngine } from '../share/realworld/ocean-diorama-engine.js?v=13';
 import { disposeStabilityDioramaEngine } from '../share/realworld/stability-diorama-engine.js?v=13';
-import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=61';
-import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=61';
-import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=61';
+import { disposeMode1Dioramas3D } from './render/diorama-mode1-3d.js?v=62';
+import { disposeMode2Dioramas3D } from './render/diorama-mode2-3d.js?v=62';
+import { disposeMode3Dioramas3D } from './render/diorama-mode3-3d.js?v=62';
 import { onWebGLContextChange, isWebGLContextLost, registerDprSettleCallback } from '../share/realworld/diorama-core.js?v=13';
 import {
   renderOfflineStaticMath,
@@ -1383,6 +1384,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     }
 
     quickBar.innerHTML = html;
+    syncRangeSliderFills(quickBar);
 
     const bindQSlider = (id, key, fmt, onExtra) => {
       quickBar.querySelector(`#${id}`)?.addEventListener('input', (e) => {
@@ -1449,6 +1451,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const oniVal = quickBar.querySelector('#qSlOniVal');
       if (oniEl) oniEl.value = String(c.oniIndex);
       if (oniVal) oniVal.textContent = `${c.oniIndex >= 0 ? '+' : ''}${c.oniIndex.toFixed(1)} °C`;
+      syncRangeSliderFills(quickBar);
       syncControlsFromState({ skipQuickRebuild: true });
       drawCurrent();
     });
@@ -1459,6 +1462,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
       const tVal = quickBar.querySelector('#qSlTradeVal');
       if (tEl) tEl.value = String(c.tradeWindPct);
       if (tVal) tVal.textContent = `${c.tradeWindPct}%`;
+      syncRangeSliderFills(quickBar);
       quickBar.querySelectorAll('[data-q-oni]').forEach((b) => {
         const target = Number(b.getAttribute('data-q-oni'));
         setBtnActive(b, Math.abs(c.oniIndex - target) < 0.08);
@@ -2259,6 +2263,7 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     setVal('slChOni', state.oniIndex);
     setVal('selStationA', state.stationA);
     setVal('selStationB', state.stationB);
+    syncRangeSliderFills(document);
 
     const chkSpin = document.getElementById('chkSpinGlobe3D');
     if (chkSpin) {
@@ -2387,10 +2392,6 @@ export function initAtmosphericApp({ initAuroraSidebar, toggleColorMode }) {
     if (termB) termB.setAttribute('data-term', stB.koppen);
     document.getElementById('acChartClimoA')?.setAttribute('aria-label', `แผนภูมิภูมิอากาศ: ${stA.nameTh} (${stA.koppen})`);
     document.getElementById('acChartClimoB')?.setAttribute('aria-label', `แผนภูมิภูมิอากาศ: ${stB.nameTh} (${stB.koppen})`);
-    setTxt('acClimoBSub', stB.summaryTh);
-    setTxt('acCircChartSub', state.omegaScale > 0.08
-      ? `เส้นน้ำเงิน = Ω ${state.omegaScale.toFixed(1)}× • เขียว = ฝน • เส้นประ = 1 เซลล์`
-      : 'เส้นน้ำเงิน = โลกไม่หมุน (1 เซลล์ ทับเส้นประอ้างอิง)');
   }
 
   if (canvas) {
