@@ -40,7 +40,7 @@ import {
   computeAsiaMonsoonTroughLat,
   getAsiaMonsoonPressureCenters,
   sampleAsiaMonsoonWind
-} from '../core/physics-circulation3d.js?v=64';
+} from '../core/physics-circulation3d.js?v=65';
 
 const LON_MIN = 65;
 const LON_MAX = 125;

@@ -39,7 +39,7 @@ import { createOrbitRibbon3D, updateOrbitRibbon3D } from '../../share/realworld/
 import {
   HOMOSPHERE_TOP_KM,
   computeAtmosphereTemperatureC
-} from '../core/physics-radiation.js?v=64';
+} from '../core/physics-radiation.js?v=65';
 
 const _spriteColTmp = new THREE.Color();
 const _spriteNightCol = new THREE.Color(0x334b70);
