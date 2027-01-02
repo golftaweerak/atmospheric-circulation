@@ -13,8 +13,8 @@ import {
   computeThermalCirculation,
   computeWindForces,
   sampleIsobarFieldVelocity
-} from '../core/physics-wind.js?v=62';
-import { clamp } from '../core/physics-radiation.js?v=62';
+} from '../core/physics-wind.js?v=63';
+import { clamp } from '../core/physics-radiation.js?v=63';
 import {
   drawArrow2D,
   flushCleanLabels,
@@ -24,14 +24,14 @@ import {
   drawSunDisc,
   drawCrescentMoonAndStars,
   drawTreeDetailed
-} from './canvas-labels.js?v=62';
+} from './canvas-labels.js?v=63';
 import { StreamlineField2D } from '../../share/realworld/flow-streamlines.js?v=13';
 import { renderLocalWindDiorama3D } from '../../share/realworld/stability-diorama-engine.js?v=13';
 import {
   renderThermalCitiesDiorama3D,
   renderMonsoonSectionDiorama3D,
   renderIsobarForcesDiorama3D
-} from './diorama-mode2-3d.js?v=62';
+} from './diorama-mode2-3d.js?v=63';
 
 const vortexFlowNH = new StreamlineField2D(420, 5);
 const vortexFlowSH = new StreamlineField2D(420, 5);
